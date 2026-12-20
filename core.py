@@ -1,5 +1,5 @@
 """Template parsing + validation, CP-SAT solver, independent clash checker."""
-import io, re, datetime as dt
+import io, re, gc, datetime as dt
 from itertools import combinations
 import openpyxl
 from ortools.sat.python import cp_model
@@ -196,23 +196,35 @@ def crosses_break(periods,start,length):
 
 import os, time, copy
 
-def _workers():
-    """Solver threads. Small hosting plans report many CPUs but have little RAM, and every thread holds its own copy of the model,
-    so the default is 2 (set the TT_WORKERS environment variable to use more on a big server)."""
-    try: return max(1, min(8, int(os.environ.get("TT_WORKERS", "2"))))
-    except ValueError: return 2
-
-
-def _memory_mb():
-    """About 55% of the memory the host allows this app (container limit), so the solver stops itself instead of being killed."""
-    try: return max(1, int(os.environ["TT_MEMORY_MB"]))
-    except (KeyError, ValueError): pass
+def _ram_mb():
+    """RAM this app may use: the container limit or the machine's total, whichever is smaller (0 = unknown)."""
+    best = []
     for f in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
         try:
             v = open(f).read().strip()
-            if v.isdigit() and int(v) < 1 << 40: return max(150, int(int(v) / 1048576 * 0.55))
+            if v.isdigit() and int(v) < 1 << 40: best.append(int(v) // 1048576)
         except OSError: pass
-    return 0
+    try:
+        for line in open("/proc/meminfo"):
+            if line.startswith("MemTotal"): best.append(int(line.split()[1]) // 1024); break
+    except (OSError, ValueError, IndexError): pass
+    return min(best) if best else 0
+
+
+def _workers():
+    """Solver threads. Every thread holds its own copy of the model, so a small server gets ONE (set TT_WORKERS to use more)."""
+    try: return max(1, min(8, int(os.environ["TT_WORKERS"])))
+    except (KeyError, ValueError): pass
+    ram = _ram_mb()
+    return 1 if ram < 1500 else 2 if ram < 4000 else 4
+
+
+def _memory_mb():
+    """The solver stops itself at about 55% of the RAM instead of being killed by the host (TT_MEMORY_MB overrides)."""
+    try: return max(1, int(os.environ["TT_MEMORY_MB"]))
+    except (KeyError, ValueError): pass
+    ram = _ram_mb()
+    return max(150, int(ram * 0.55)) if ram else 0
 
 
 def capacity_notes(P):
@@ -538,6 +550,7 @@ def _solve_mode(P, seconds, seed, one_per_day, rules, pooled, t0, phase1=None):
     # Step 2: improve the timetable (preferences: labs early, no gaps, ...) starting from the first one.
     if left() >= 4:
         hint = [S.Value(v) for v, *_ in X]
+        del m, S, X, info; gc.collect()          # free the first model before the second one is built (low-RAM servers)
         m2, info2 = _build(P, one_per_day, rules, True, pooled)
         for (v, *_), h in zip(info2["X"], hint): m2.AddHint(v, h)
         S2 = _solver(left(), seed)
@@ -825,6 +838,7 @@ def solve_relaxed(P, rules, seconds, seed):
         if not lost: break
     if chosen is None: return None
     best, lows = chosen["ses"], chosen["lows"]
+    m = S = info = None; gc.collect()
     if left() >= 4:
         m2, info2 = _build(Q, False, rl, True, False, relax=True, allow_sub=chosen["sub"])
         m2.Add(info2["compromise"] <= chosen["limit"])             # keep what step 1 achieved
@@ -976,7 +990,7 @@ def solve_any(P, freq_P, seconds, seed, one_per_day, rules):
     hopeless = any(i["severity"] == "warning" and "Not every lab can be placed" in i["message"] for i in capacity_notes(base))
     for i, (SP, so, sr, sn) in enumerate(stages):
         if hopeless or left() < max(8, 0.6 * seconds): break          # the strict tries get at most 40% of the time; the rest is kept for the global solve
-        res = solve(SP, left(), seed, so, sr, phase1=max(3, seconds * (0.25 if i == 0 else 0.08)))
+        res = solve(SP, left(), seed, so, sr, phase1=max(3, seconds * (0.25 if i == 0 else 0.08))); gc.collect()
         if res.get("sessions"):
             fixes, used = [], {}
             if any(opts_virtual(SP, x) for x in res["sessions"]):
@@ -1041,7 +1055,7 @@ def solve_any(P, freq_P, seconds, seed, one_per_day, rules):
         return (10 ** 7 * sum(1 for b in ver if b["kind"] != "repeat") + 2000 * sum(1 for b in ver if b["kind"] == "repeat")
                 + SKIP_W * sum(u["missing"] for u in (r.get("unplaced") or [])) + SUB_W * sum(x["length"] for x in ss if x.get("sub"))
                 + VIRT_W * sum(x["length"] for x in virt) + ROOM_W * len({x["option"] for x in virt}))
-    cand = via_global(max(6, 0.5 * left()))
+    cand = via_global(max(6, 0.5 * left())); gc.collect()
     if cand is not None and score(cand) < VIRT_W: return cand          # nothing had to be compromised: done
     other = via_legacy(max(8, left() - 4))                                 # the older patch-up route competes; the cheaper result wins
     return cand if score(cand) <= score(other) else other
