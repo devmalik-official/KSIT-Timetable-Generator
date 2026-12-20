@@ -444,7 +444,10 @@ def _build(P, one_per_day, rules, soft, pooled, partial=False, relax=False, allo
                     items = [x for key in {"", b_} for x in endall.get((c_, key, d, q), [])]
                     normal = [v for act, v in items if not act]
                     if seen is not None and normal:
-                        for v in normal: m.AddImplication(v, seen.Not())
+                        if relax:       # never give up: breaking it costs a lot, but the block is still placed WHOLE
+                            viol = m.NewBoolVar(""); m.Add(sum(normal) + seen <= 1 + viol); comp_cost.append(30000 * viol)
+                        else:
+                            for v in normal: m.AddImplication(v, seen.Not())
                     now = m.NewBoolVar("")
                     for act, v in items:
                         if act: m.AddImplication(v, now)
@@ -671,6 +674,12 @@ def ensure_rooms(P):
 def opts_virtual(P, x): return P["options"].get(x["option"], {}).get("virtual", False)
 
 
+def keep_whole(P, a):
+    """Lab sessions and activity blocks (skill lab, mini project, NSS/PE/Yoga ...) must stay in one continuous block."""
+    comp = P["components"][a["comp"]]
+    return comp["type"] == "Laboratory" or bool(re.search(ACTIVITY, comp["name"] + " " + comp["display"], re.I))
+
+
 def complete(P, sessions, seconds=20, seed=1):
     """Guaranteed last step. Places every period that is still missing without any class, room or teacher clash:
     a room that is free if there is one, else a virtual 'Extra' room; the real teacher if free, else a session marked
@@ -708,7 +717,8 @@ def complete(P, sessions, seconds=20, seed=1):
     def attempt(split, once=True):
         units = []
         for a, k, miss in todo:
-            if split: units += [(a, 1, True)] * miss
+            if split and k > 1 and keep_whole(P, a): units += [(a, k, False)] * (miss // k) + ([(a, 1, True)] * (miss % k))      # a lab / activity block stays together
+            elif split: units += [(a, 1, True)] * miss
             else: units += [(a, k, False)] * (miss // k) + ([(a, 1, True)] * (miss % k))
         m = cp_model.CpModel(); V = []; cost = []; room = {}; fac = {}; cls = {}; load = {}; perday = {}; lost = []; skipv = []
         for u, (a, k, sp) in enumerate(units):
@@ -725,7 +735,7 @@ def complete(P, sessions, seconds=20, seed=1):
                         for sub in ((0, 1) if free_t and a["faculty"] else (1,) if a["faculty"] else (0,)):
                             v = m.NewBoolVar(""); mine.append(v); V.append((v, u, a, d, p, k, o, sub, sp))
                             if once and P["components"][a["comp"]]["type"] != "Laboratory": perday.setdefault((a["cls"], a["comp"], a["batch"], d), []).append(v)
-                            cost.append(v * (p + ((60 + 25 * int(o.rsplit(" ", 1)[-1])) if opts[o].get("virtual") else 0) + (300 * k if sub else 0) + (40 if sp else 0)))
+                            cost.append(v * ((nq - p if keep_whole(P, a) and re.search(ACTIVITY, P["components"][a["comp"]]["name"] + " " + P["components"][a["comp"]]["display"], re.I) else p) + ((60 + 25 * int(o.rsplit(" ", 1)[-1])) if opts[o].get("virtual") else 0) + (300 * k if sub else 0) + (40 if sp else 0)))
                             for q in span:
                                 for r in opts[o]["rooms"]: room.setdefault((r, d, q), []).append(v)
                                 if not sub:
