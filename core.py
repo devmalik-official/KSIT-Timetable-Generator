@@ -197,7 +197,22 @@ def crosses_break(periods,start,length):
 import os, time, copy
 
 def _workers():
-    return max(1, min(8, os.cpu_count() or 1))
+    """Solver threads. Small hosting plans report many CPUs but have little RAM, and every thread holds its own copy of the model,
+    so the default is 2 (set the TT_WORKERS environment variable to use more on a big server)."""
+    try: return max(1, min(8, int(os.environ.get("TT_WORKERS", "2"))))
+    except ValueError: return 2
+
+
+def _memory_mb():
+    """About 55% of the memory the host allows this app (container limit), so the solver stops itself instead of being killed."""
+    try: return max(1, int(os.environ["TT_MEMORY_MB"]))
+    except (KeyError, ValueError): pass
+    for f in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        try:
+            v = open(f).read().strip()
+            if v.isdigit() and int(v) < 1 << 40: return max(150, int(int(v) / 1048576 * 0.55))
+        except OSError: pass
+    return 0
 
 
 def capacity_notes(P):
@@ -500,6 +515,7 @@ def _sessions(X, S, pooled, P):
 def _solver(seconds, seed):
     S = cp_model.CpSolver(); S.parameters.max_time_in_seconds = max(1.0, seconds)
     S.parameters.random_seed = seed; S.parameters.num_workers = _workers()
+    if _memory_mb(): S.parameters.max_memory_in_mb = _memory_mb()
     return S
 
 
