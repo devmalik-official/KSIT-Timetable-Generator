@@ -368,7 +368,8 @@ const KEY='tt2';
 const norm=r=>({faculty:[],classes:[],subjects:[],subject_type:'',days:[],periods:[],hard:true,...r});
 const empty={version:2,problem:null,issues:[],assumptions:[],result:null,rules:[],meta:{}};
 const load=()=>{try{const d=JSON.parse(localStorage.getItem(KEY));return d&&Array.isArray(d.issues)?{...empty,...d,rules:(d.rules||[]).map(norm),meta:d.meta||{}}:empty}catch{return empty}};
-const post=async(url,body,signal)=>{const file=body instanceof FormData;const r=await fetch(url,{method:'POST',signal,body:file?body:JSON.stringify(body),headers:file?{}:{'Content-Type':'application/json'}});if(!r.ok){const t=await r.text();let m=t;try{const d=JSON.parse(t).detail;m=typeof d==='string'?d:JSON.stringify(d)}catch{}throw Error(m.slice(0,300))}return r};
+const post=async(url,body,signal)=>{const file=body instanceof FormData;const r=await fetch(url,{method:'POST',signal,body:file?body:JSON.stringify(body),headers:file?{}:{'Content-Type':'application/json'}});if(!r.ok){const t=await r.text();let m=t;try{const d=JSON.parse(t).detail;m=typeof d==='string'?d:JSON.stringify(d)}catch{}if(/^\s*<(!doctype|html)/i.test(m))m=`The server returned error ${r.status}. It took too long or ran out of memory. Try a shorter time limit and generate again.`;throw Error(m.slice(0,300))}return r};
+const generateJob=async(body,signal)=>{const {id}=await(await post('/api/generate/start',body,signal)).json();for(;;){await new Promise(r=>setTimeout(r,2500));if(signal?.aborted)throw new DOMException('Cancelled','AbortError');const r=await fetch('/api/generate/result/'+id,{signal});if(!r.ok){let m='';try{m=(await r.json()).detail}catch{}throw Error(m||`The server returned error ${r.status}. Generate again`)}const d=await r.json();if(d.status==='done')return d.result}};
 const save=(blob,name)=>{const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)};
 const time=m=>`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;
 const hue=t=>[...t].reduce((n,c)=>(n*31+c.charCodeAt(0))%360,7);
@@ -654,7 +655,7 @@ function App(){
   set(s=>({...s,result:{...s.result,...r}}));if(!quiet)toast(r.clashes?.length?'Some clashes remain':'Checked: no clashes')});
  const generate=()=>run('Building your timetable',async()=>{
   setDiag(null);const ac=new AbortController();abortRef.current=ac;
-  const result=await(await post('/api/generate',{problem:P,seconds:secs,seed,one_per_day:one,rules},ac.signal)).json();setSeed(seed+1);
+  const result=await generateJob({problem:P,seconds:secs,seed,one_per_day:one,rules},ac.signal);setSeed(seed+1);
   if(result.sessions.length){result.rules_sig=sig;set(s=>({...s,result}));go(4);if(result.clashes?.length)setTimeout(()=>document.getElementById('recheck')?.click(),300);toast(result.unplaced?.length?'Timetable ready, with some periods unplaced':result.fixes?.length?'Clash-free timetable ready. See what to add':'Timetable ready')}
   else if(done)setFail(result.reason||'No new timetable found. Your current one is kept.');
   else set(s=>({...s,result}))},{secs,cancel:()=>abortRef.current?.abort()});
