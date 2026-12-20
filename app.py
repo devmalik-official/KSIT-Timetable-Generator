@@ -1,4 +1,4 @@
-import io, re, colorsys
+import io, re, colorsys, threading, uuid, time
 from pathlib import Path
 import openpyxl
 import openpyxl.worksheet.properties
@@ -63,6 +63,35 @@ def generate(g: Gen):
     except (KeyError, AttributeError): raise HTTPException(400, "The project data is incomplete. Upload your Excel file again")
     try: return core.solve_any(g.problem, prob if prob is not g.problem else None, g.seconds, g.seed, g.one_per_day, use)
     except (KeyError, TypeError, IndexError): raise HTTPException(400, "The project data is damaged. Upload your Excel file again")
+
+
+JOBS = {}      # id -> dict(status, result, error, t). Generation runs in a background thread so the host's request time limit (502) is never hit
+
+
+def _run_job(jid, g, prob, use):
+    try: JOBS[jid].update(result=core.solve_any(g.problem, prob if prob is not g.problem else None, g.seconds, g.seed, g.one_per_day, use), status="done")
+    except (KeyError, TypeError, IndexError): JOBS[jid].update(status="error", error="The project data is damaged. Upload your Excel file again")
+    except Exception as e: JOBS[jid].update(status="error", error=f"The generator stopped: {str(e)[:200]}")
+
+
+@app.post("/api/generate/start")
+def generate_start(g: Gen):
+    try: prob, use = rules.split(g.problem, g.rules)
+    except (ValueError, TypeError) as e: raise HTTPException(400, f"Invalid rule: {e}")
+    except (KeyError, AttributeError): raise HTTPException(400, "The project data is incomplete. Upload your Excel file again")
+    for k in [k for k, v in JOBS.items() if time.time() - v["t"] > 3600]: JOBS.pop(k, None)
+    jid = uuid.uuid4().hex
+    JOBS[jid] = dict(status="running", t=time.time())
+    threading.Thread(target=_run_job, args=(jid, g, prob, use), daemon=True).start()
+    return dict(id=jid)
+
+
+@app.get("/api/generate/result/{jid}")
+def generate_result(jid: str):
+    j = JOBS.get(jid)
+    if not j: raise HTTPException(404, "This generation was lost (the server restarted). Generate again")
+    if j["status"] == "error": raise HTTPException(500, j["error"])
+    return dict(status=j["status"], result=j.get("result"))
 
 
 class Diag(BaseModel):
