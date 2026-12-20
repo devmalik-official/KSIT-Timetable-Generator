@@ -61,15 +61,18 @@ def generate(g: Gen):
     try: prob, use = rules.split(g.problem, g.rules)
     except (ValueError, TypeError) as e: raise HTTPException(400, f"Invalid rule: {e}")
     except (KeyError, AttributeError): raise HTTPException(400, "The project data is incomplete. Upload your Excel file again")
-    try: return core.solve_any(g.problem, prob if prob is not g.problem else None, g.seconds, g.seed, g.one_per_day, use)
+    try:
+        with SOLVE: return core.solve_any(g.problem, prob if prob is not g.problem else None, g.seconds, g.seed, g.one_per_day, use)
     except (KeyError, TypeError, IndexError): raise HTTPException(400, "The project data is damaged. Upload your Excel file again")
 
 
+SOLVE = threading.Semaphore(1)      # one solver at a time: two at once would double the memory on a small server
 JOBS = {}      # id -> dict(status, result, error, t). Generation runs in a background thread so the host's request time limit (502) is never hit
 
 
 def _run_job(jid, g, prob, use):
-    try: JOBS[jid].update(result=core.solve_any(g.problem, prob if prob is not g.problem else None, g.seconds, g.seed, g.one_per_day, use), status="done")
+    try:
+      with SOLVE: JOBS[jid].update(result=core.solve_any(g.problem, prob if prob is not g.problem else None, g.seconds, g.seed, g.one_per_day, use), status="done")
     except (KeyError, TypeError, IndexError): JOBS[jid].update(status="error", error="The project data is damaged. Upload your Excel file again")
     except Exception as e: JOBS[jid].update(status="error", error=f"The generator stopped: {str(e)[:200]}")
 
@@ -79,7 +82,7 @@ def generate_start(g: Gen):
     try: prob, use = rules.split(g.problem, g.rules)
     except (ValueError, TypeError) as e: raise HTTPException(400, f"Invalid rule: {e}")
     except (KeyError, AttributeError): raise HTTPException(400, "The project data is incomplete. Upload your Excel file again")
-    for k in [k for k, v in JOBS.items() if time.time() - v["t"] > 3600]: JOBS.pop(k, None)
+    for k in [k for k, v in JOBS.items() if time.time() - v["t"] > 600]: JOBS.pop(k, None)
     jid = uuid.uuid4().hex
     JOBS[jid] = dict(status="running", t=time.time())
     threading.Thread(target=_run_job, args=(jid, g, prob, use), daemon=True).start()
@@ -91,6 +94,7 @@ def generate_result(jid: str):
     j = JOBS.get(jid)
     if not j: raise HTTPException(404, "This generation was lost (the server restarted). Generate again")
     if j["status"] == "error": raise HTTPException(500, j["error"])
+    if j["status"] == "done": JOBS.pop(jid, None)       # hand the result over once and free the memory
     return dict(status=j["status"], result=j.get("result"))
 
 
@@ -106,7 +110,7 @@ def diagnose(g: Diag):
     try: prob, use = rules.split(g.problem, g.rules)
     except (ValueError, TypeError) as e: raise HTTPException(400, f"Invalid rule: {e}")
     except (KeyError, AttributeError): raise HTTPException(400, "The project data is incomplete. Upload your Excel file again")
-    return core.diagnose(core.ensure_rooms(prob), g.one_per_day, use, g.seconds)
+    with SOLVE: return core.diagnose(core.ensure_rooms(prob), g.one_per_day, use, g.seconds)
 
 
 class Rep(BaseModel):
@@ -122,7 +126,7 @@ def repair(g: Rep):
     try:
         prob, use = rules.split(g.problem, g.rules); prob = core.ensure_rooms(prob)
         use = [dict(r, hard=False) for r in use]
-        ss, fixes, used, log = core.heal(prob, g.sessions, use, seconds=g.seconds)
+        with SOLVE: ss, fixes, used, log = core.heal(prob, g.sessions, use, seconds=g.seconds)
         full = dict(prob, options={**prob["options"], **used})
         real, soft = core.split_clashes(full, ss, use)
         return dict(sessions=ss, fixes=fixes, extra_options=used, clashes=real, notes_soft=soft, self_check=log, unplaced=core.unplaced_report(prob, ss))
