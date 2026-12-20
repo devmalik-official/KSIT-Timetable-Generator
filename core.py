@@ -280,6 +280,7 @@ def _build(P, one_per_day, rules, soft, pooled, partial=False, relax=False, allo
     if relax: partial = True; pooled = False
     sub_ok = relax and allow_sub          # may a session be taught by a substitute (teacher double-booked or outside their hours)?
     m = cp_model.CpModel(); per = P["periods"]; D = P["days"]
+    busy_f = P.get("busy_fac") or (); busy_r = P.get("busy_room") or ()      # slots taken by classes that stay as they are (see lns_repair)
     X = []; Xy = []; Xk = []; fac = {}; facj = {}; room = {}; sets = {}; cls = {}; daily = {}; cost = []; late = {}; lows = set(); skips = []; skipw = []
     comp_cost = []; ysub = []; unpair = []; endall = {}
     for a in P["assignments"]:
@@ -299,12 +300,13 @@ def _build(P, one_per_day, rules, soft, pooled, partial=False, relax=False, allo
                 for p in range(len(per) - k + 1):
                     span = range(p, p + k)
                     if crosses_break(per, p, k): continue
-                    t_ok = all(allowed(P["faculty"][f], d, per[q]) for f in a["faculty"] for q in span)
+                    t_ok = all(allowed(P["faculty"][f], d, per[q]) and (f, d, q) not in busy_f for f in a["faculty"] for q in span)
                     if not t_ok and not sub_ok: continue
                     broken = [r for r in rules if r["type"] in ("block", "only") and R.matches(r, a, c) and R.breaks(r, d, span)]
                     if any(r["hard"] for r in broken): continue
                     here = []
                     for o in ([a["options"][0]] if pooled else a["options"]):
+                        if busy_r and any((r, d, q) in busy_r for r in P["options"][o]["rooms"] for q in span): continue
                         v = m.NewBoolVar(""); mine.append(v); here.append(v); X.append((v, a, d, p, o, k)); Xy.append(y); Xk.append((a["id"], ui, d, p, o))
                         daily.setdefault((a["cls"], a["comp"], a["batch"], d), []).append(v)
                         if y is not None and not t_ok: m.AddImplication(v, y)        # outside the teacher's hours: only with a substitute
@@ -822,6 +824,47 @@ def _relaxed_sessions(info, S, P):
     return out
 
 
+def lns_repair(P, rules, sessions, seconds, seed):
+    """Fixes periods that are still missing by RE-PLANNING instead of only filling gaps. For a class with missing periods, that class
+    and the (up to two) classes that share its teachers are planned again from scratch, with every other class kept exactly as it is
+    (their teachers and rooms stay busy). The new plan is accepted only if fewer periods are missing and no clash was added.
+    Lab and activity blocks stay whole. P is the relaxed problem (it already has the extra rooms)."""
+    t0 = time.time(); left = lambda: seconds - (time.time() - t0)
+    A = {a["id"]: a for a in P["assignments"]}
+    lost = lambda ss: sum(u["missing"] for u in unplaced_report(P, ss))
+    bad = lambda ss: sum(1 for b in verify(P, ss) if b["kind"] != "repeat")
+    cur = list(sessions); cur_lost, cur_bad = lost(cur), bad(cur); tries = {}
+    while cur_lost and left() > 4:
+        miss = unplaced_report(P, cur); by = {}
+        for u in miss: by[u["cls"]] = by.get(u["cls"], 0) + u["missing"]
+        order = [k for k, _ in sorted(by.items(), key=lambda kv: -kv[1]) if tries.get(k, 0) < 2]
+        if not order: break
+        k0 = order[0]; tries[k0] = tries.get(k0, 0) + 1
+        teachers = {f for u in miss if u["cls"] == k0 for f in A[u["assign"]]["faculty"]}
+        share = {}
+        for a in P["assignments"]:
+            if a["cls"] != k0 and teachers & set(a["faculty"]): share[a["cls"]] = share.get(a["cls"], 0) + 1
+        group = {k0} | {k for k, _ in sorted(share.items(), key=lambda kv: -kv[1])[:2]}
+        keep = [x for x in cur if A[x["assign"]]["cls"] not in group]
+        busy_f, busy_r = set(), set()
+        for x in keep:
+            for q in range(x["start"], x["start"] + x["length"]):
+                for r in P["options"][x["option"]]["rooms"]: busy_r.add((r, x["day"], q))
+                if not x.get("sub"):
+                    for f in A[x["assign"]]["faculty"]: busy_f.add((f, x["day"], q))
+        Q = copy.deepcopy(P); Q["assignments"] = [a for a in P["assignments"] if a["cls"] in group]
+        Q["busy_fac"], Q["busy_room"] = busy_f, busy_r
+        m, info = _build(Q, False, rules, False, False, relax=True, allow_sub=False)
+        if m is None: continue
+        S = _solver(max(4, min(left(), seconds / 3)), seed + tries[k0])
+        if S.Solve(m) in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            new = keep + _relaxed_sessions(info, S, Q)
+            nl, nb = lost(new), bad(new)
+            if nl < cur_lost and nb <= cur_bad: cur, cur_lost, cur_bad = new, nl, nb
+        m = S = info = Q = None; gc.collect()
+    return cur
+
+
 def solve_relaxed(P, rules, seconds, seed):
     """The 'never give up' solve: ONE model that places every period and, where the real teachers and rooms cannot hold it,
     chooses the fewest compromises across the whole week at once (extra rooms, lab batches not side by side, and only if
@@ -1012,11 +1055,13 @@ def solve_any(P, freq_P, seconds, seed, one_per_day, rules):
                        partial_note="Every period is placed and nothing clashes. To remove the items marked below, add the rooms or teachers they name." if fixes else "")
             return res
     def via_global(secs):
-        gl = solve_relaxed(base, rl, secs, seed)          # keeps your minimum periods per day as a goal, not a must
+        gl = solve_relaxed(base, rl, 0.6 * secs, seed)    # keeps your minimum periods per day as a goal, not a must
         if gl is None: return None
         if True:
             Q2, ss = gl["P"], gl["sessions"]; log = []
             missing = unplaced_report(Q2, ss)
+            if missing:                                    # re-plan the affected classes so whole blocks fit, before the gap-filling safety net
+                ss = lns_repair(Q2, rl, ss, 0.4 * secs, seed); missing = unplaced_report(Q2, ss)
             if missing:                                    # the global model left something out: place it with the safety net
                 ss, _, _, still = complete(Q2, ss, seconds=5, seed=seed)
                 missing = unplaced_report(Q2, ss)
@@ -1065,7 +1110,7 @@ def solve_any(P, freq_P, seconds, seed, one_per_day, rules):
         return (10 ** 7 * sum(1 for b in ver if b["kind"] != "repeat") + 2000 * sum(1 for b in ver if b["kind"] == "repeat")
                 + SKIP_W * sum(u["missing"] for u in (r.get("unplaced") or [])) + SUB_W * sum(x["length"] for x in ss if x.get("sub"))
                 + VIRT_W * sum(x["length"] for x in virt) + ROOM_W * len({x["option"] for x in virt}))
-    cand = via_global(max(6, 0.5 * left())); gc.collect()
+    cand = via_global(max(8, 0.75 * left())); gc.collect()
     if cand is not None and score(cand) < VIRT_W: return cand          # nothing had to be compromised: done
     other = via_legacy(max(8, left() - 4))                                 # the older patch-up route competes; the cheaper result wins
     return cand if score(cand) <= score(other) else other
