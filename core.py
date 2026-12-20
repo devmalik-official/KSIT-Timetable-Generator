@@ -717,10 +717,13 @@ def complete(P, sessions, seconds=20, seed=1):
         return not s or (b != "" and "" not in s and b not in s)
 
     def attempt(split, once=True):
+        # split False: whole blocks.  split 1: a lab / activity block becomes its two largest pieces (3 -> 2+1, 4 -> 2+2), theory single periods.
+        # split True: single periods (last resort).  A period is only ever left out when the class has no free period at all.
         units = []
         for a, k, miss in todo:
-            if split and k > 1 and keep_whole(P, a): units += [(a, k, False)] * (miss // k) + ([(a, 1, True)] * (miss % k))      # a lab / activity block stays together
-            elif split: units += [(a, 1, True)] * miss
+            whole = k > 1 and keep_whole(P, a)
+            if split is True or (split == 1 and not whole): units += [(a, 1, True)] * miss
+            elif split == 1: units += [(a, (k + 1) // 2, True), (a, k // 2, True)] * (miss // k) + ([(a, miss % k, True)] if miss % k else [])
             else: units += [(a, k, False)] * (miss // k) + ([(a, 1, True)] * (miss % k))
         m = cp_model.CpModel(); V = []; cost = []; room = {}; fac = {}; cls = {}; load = {}; perday = {}; lost = []; skipv = []
         for u, (a, k, sp) in enumerate(units):
@@ -761,7 +764,7 @@ def complete(P, sessions, seconds=20, seed=1):
         return [dict(assign=a["id"], day=d, start=p, length=k, option=o, late=True, **(dict(sub=True) if sub else {}), **(dict(split=True) if sp else {}),
                      **(dict(virtual=True) if opts[o].get("virtual") else {})) for v, u, a, d, p, k, o, sub, sp in V if S.Value(v)], lost
     best = None
-    for split_, once_ in (((False, True), (True, True), (False, False), (True, False)) if todo else ()):
+    for split_, once_ in (((False, True), (1, True), (True, True), (False, False), (1, False), (True, False)) if todo else ()):
         r = attempt(split_, once_)
         if r is not None and (best is None or sum(k for _, k in r[1]) < sum(k for _, k in best[1])): best = r
         if best is not None and not best[1]: break
@@ -834,7 +837,7 @@ def lns_repair(P, rules, sessions, seconds, seed):
     lost = lambda ss: sum(u["missing"] for u in unplaced_report(P, ss))
     bad = lambda ss: sum(1 for b in verify(P, ss) if b["kind"] != "repeat")
     cur = list(sessions); cur_lost, cur_bad = lost(cur), bad(cur); tries = {}
-    while cur_lost and left() > 4:
+    while cur_lost and left() > 8:
         miss = unplaced_report(P, cur); by = {}
         for u in miss: by[u["cls"]] = by.get(u["cls"], 0) + u["missing"]
         order = [k for k, _ in sorted(by.items(), key=lambda kv: -kv[1]) if tries.get(k, 0) < 2]
@@ -1019,6 +1022,7 @@ def split_clashes(P, sessions, rules=(), allow_missing=False):
 def solve_any(P, freq_P, seconds, seed, one_per_day, rules):
     """Never gives up. Tries what you asked for, then gives up your own wishes one by one, and finally
     places as many periods as possible. A clash is never allowed at any step. Returns what was relaxed."""
+    seconds = max(6.0, seconds * 0.8)          # model building, the independent checks and the repair steps also take time: keep 20% in reserve
     t0 = time.time(); left = lambda: seconds - (time.time() - t0)
     base = ensure_rooms(freq_P if freq_P is not None else P)
     floor = base.get("min_per_day", MIN_PER_DAY) or 0
@@ -1111,7 +1115,7 @@ def solve_any(P, freq_P, seconds, seed, one_per_day, rules):
                 + SKIP_W * sum(u["missing"] for u in (r.get("unplaced") or [])) + SUB_W * sum(x["length"] for x in ss if x.get("sub"))
                 + VIRT_W * sum(x["length"] for x in virt) + ROOM_W * len({x["option"] for x in virt}))
     cand = via_global(max(8, 0.75 * left())); gc.collect()
-    if cand is not None and score(cand) < VIRT_W: return cand          # nothing had to be compromised: done
+    if cand is not None and (score(cand) < VIRT_W or left() < 12): return cand          # nothing had to be compromised, or no time left for the older route
     other = via_legacy(max(8, left() - 4))                                 # the older patch-up route competes; the cheaper result wins
     return cand if score(cand) <= score(other) else other
 
