@@ -18,7 +18,7 @@ H = {
 DAYS = "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split()
 
 # Activity courses, judged from the name. These go to the end of the day even if they are labs.
-ACTIVITY = r"\b(nss|ncc|physical education|yoga|music|sports|skills?|mentoring|library|seminar|mini[ -]?project)\b"
+ACTIVITY = r"\b(nss|ncc|physical education|yoga|music|sports|skills?|mentoring|library|seminar|mini[ -]?project|major[ -]?project|project[ -]?work|capstone|tutorials?)\b"
 
 def end_of_day(comp, faculty):
     if comp.get("tutorial"): return True
@@ -695,7 +695,7 @@ def complete(P, sessions, seconds=20, seed=1):
         if miss > 0: todo.append((a, c["block"], miss))
     if not todo and not any(opts_virtual(P, x) for x in sessions): return sessions, [], {}, []
     n_units = sum(-(-m // k) for _, k, m in todo)
-    extra = _virtual(P, max(2, min(4, n_units)))
+    extra = _virtual(P, max(2, min(8, n_units)))
     opts = dict(P["options"]); opts.update(extra)
     room_busy, fac_busy, cls_busy = set(), set(), {}
     for x in sessions:
@@ -722,9 +722,10 @@ def complete(P, sessions, seconds=20, seed=1):
         units = []
         for a, k, miss in todo:
             whole = k > 1 and keep_whole(P, a)
-            if split is True or (split == 1 and not whole): units += [(a, 1, True)] * miss
-            elif split == 1: units += [(a, (k + 1) // 2, True), (a, k // 2, True)] * (miss // k) + ([(a, miss % k, True)] if miss % k else [])
-            else: units += [(a, k, False)] * (miss // k) + ([(a, 1, True)] * (miss % k))
+            lab = whole and P["components"][a["comp"]]["type"] == "Laboratory" and not re.search(ACTIVITY, P["components"][a["comp"]]["name"] + " " + P["components"][a["comp"]]["display"], re.I)
+            if not whole and split: units += [(a, 1, True)] * miss                                   # theory: single periods are the last resort
+            elif split and not lab: units += [(a, (k + 1) // 2, True), (a, k // 2, True)] * (miss // k) + ([(a, miss % k, True)] if miss % k else [])    # activity: two big pieces
+            else: units += [(a, k, False)] * (miss // k) + ([(a, miss % k, True)] if miss % k else [])                                                  # labs: ALWAYS in one go
         m = cp_model.CpModel(); V = []; cost = []; room = {}; fac = {}; cls = {}; load = {}; perday = {}; lost = []; skipv = []
         for u, (a, k, sp) in enumerate(units):
             typ = "Laboratory" if P["components"][a["comp"]]["type"] == "Laboratory" else "Classroom"
@@ -888,7 +889,7 @@ def lns_repair(P, rules, sessions, seconds, seed):
     while lost(cur) and left() > 8:                                    # phase 1: periods that are still missing
         miss = unplaced_report(P, cur); by = {}
         for u in miss: by[u["cls"]] = by.get(u["cls"], 0) + u["missing"]
-        order = [k for k, _ in sorted(by.items(), key=lambda kv: -kv[1]) if tries.get(k, 0) < 2]
+        order = [k for k, _ in sorted(by.items(), key=lambda kv: -kv[1]) if tries.get(k, 0) < 3]
         if not order: break
         k0 = order[0]; tries[k0] = tries.get(k0, 0) + 1
         replan(k0, {f for u in miss if u["cls"] == k0 for f in A[u["assign"]]["faculty"]}, False, tries[k0])
@@ -1105,6 +1106,8 @@ def solve_any(P, freq_P, seconds, seed, one_per_day, rules):
             if missing:                                    # the global model left something out: place it with the safety net
                 ss, _, _, still = complete(Q2, ss, seconds=5, seed=seed)
                 missing = unplaced_report(Q2, ss)
+            if missing and left() > 12:                    # a last, wider re-plan for what is still missing (labs are never cut into single periods)
+                ss = lns_repair(Q2, rl, ss, min(0.25 * secs, left() - 6), seed + 5); missing = unplaced_report(Q2, ss)
             if verify(Q2, ss):                             # independent check; repair only if it finds anything
                 Q3 = copy.deepcopy(Q2); ss, _, used3, log = heal(Q3, ss, rl, seconds=5, seed=seed); Q2["options"].update(used3)
                 for a in Q2["assignments"]:
