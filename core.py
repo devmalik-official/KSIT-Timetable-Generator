@@ -477,7 +477,7 @@ def _build(P, one_per_day, rules, soft, pooled, partial=False, relax=False, allo
         for c, b in groups_of(P["assignments"]):
             for d in D:
                 day = [[x for key in {"", b} for x in late.get((c, key, d, q), [])] for q in range(len(per))]
-                order = [(lambda r: r < 0, lambda r: r >= 0, 1000)]
+                order = [(lambda r: r < 0, lambda r: r >= 0, 12000)]
                 order += [(lambda r, h=h: 0 <= r < h, lambda r, h=h: r >= h, 100) for h in ranks[1:]]
                 for early, later, weight in order:
                     seen = []
@@ -827,23 +827,40 @@ def _relaxed_sessions(info, S, P):
     return out
 
 
+def fit_activity_blocks(P):
+    """An activity block (mini project, skill lab, NSS ...) can only be the LAST thing of the day if it fits in the last stretch of the day
+    (3 periods after the lunch break). A longer block is planned as equal shorter sessions (4 -> 2+2), each at the end of a day."""
+    per = P["periods"]; nq = len(per); run = 0
+    for k in range(1, nq + 1):
+        if crosses_break(per, nq - k, k): break
+        run = k
+    out = None
+    for cid, c in P["components"].items():
+        if re.search(ACTIVITY, c["name"] + " " + c["display"], re.I) and c["block"] > run >= 1:
+            b = max([d for d in range(1, run + 1) if c["periods"] % d == 0] or [1])
+            if b != c["block"]:
+                if out is None: out = copy.deepcopy(P)
+                out["components"][cid]["block"] = b
+    return out or P
+
+
 def lns_repair(P, rules, sessions, seconds, seed):
-    """Fixes periods that are still missing by RE-PLANNING instead of only filling gaps. For a class with missing periods, that class
-    and the (up to two) classes that share its teachers are planned again from scratch, with every other class kept exactly as it is
-    (their teachers and rooms stay busy). The new plan is accepted only if fewer periods are missing and no clash was added.
+    """Improves a finished plan by RE-PLANNING instead of only filling gaps. A class and (up to two) classes sharing its teachers are
+    planned again from scratch while every other class stays exactly as it is (their teachers and rooms stay busy). The new plan is
+    accepted only if it is better and no clash was added. Phase 1 places periods that are still missing. Phase 2 removes invented
+    resources: sessions that use an 'Extra' room or a substitute are re-planned with REAL rooms and teachers only.
     Lab and activity blocks stay whole. P is the relaxed problem (it already has the extra rooms)."""
     t0 = time.time(); left = lambda: seconds - (time.time() - t0)
     A = {a["id"]: a for a in P["assignments"]}
+    isv = lambda x: bool(x.get("sub") or (P["options"].get(x["option"]) or {}).get("virtual"))
     lost = lambda ss: sum(u["missing"] for u in unplaced_report(P, ss))
+    virt = lambda ss: sum(x["length"] for x in ss if isv(x))
     bad = lambda ss: sum(1 for b in verify(P, ss) if b["kind"] != "repeat")
-    cur = list(sessions); cur_lost, cur_bad = lost(cur), bad(cur); tries = {}
-    while cur_lost and left() > 8:
-        miss = unplaced_report(P, cur); by = {}
-        for u in miss: by[u["cls"]] = by.get(u["cls"], 0) + u["missing"]
-        order = [k for k, _ in sorted(by.items(), key=lambda kv: -kv[1]) if tries.get(k, 0) < 2]
-        if not order: break
-        k0 = order[0]; tries[k0] = tries.get(k0, 0) + 1
-        teachers = {f for u in miss if u["cls"] == k0 for f in A[u["assign"]]["faculty"]}
+    worth = lambda ss: 1000 * lost(ss) + virt(ss)
+    cur = list(sessions); cur_w, cur_bad = worth(cur), bad(cur)
+
+    def replan(k0, teachers, real_only, n):
+        nonlocal cur, cur_w, cur_bad
         share = {}
         for a in P["assignments"]:
             if a["cls"] != k0 and teachers & set(a["faculty"]): share[a["cls"]] = share.get(a["cls"], 0) + 1
@@ -855,16 +872,35 @@ def lns_repair(P, rules, sessions, seconds, seed):
                 for r in P["options"][x["option"]]["rooms"]: busy_r.add((r, x["day"], q))
                 if not x.get("sub"):
                     for f in A[x["assign"]]["faculty"]: busy_f.add((f, x["day"], q))
-        Q = copy.deepcopy(P); Q["assignments"] = [a for a in P["assignments"] if a["cls"] in group]
+        Q = copy.deepcopy(P); Q["assignments"] = [a for a in Q["assignments"] if a["cls"] in group]
+        if real_only:
+            for a in Q["assignments"]: a["options"] = [o for o in a["options"] if not Q["options"][o].get("virtual")]
         Q["busy_fac"], Q["busy_room"] = busy_f, busy_r
         m, info = _build(Q, False, rules, False, False, relax=True, allow_sub=False)
-        if m is None: continue
-        S = _solver(max(4, min(left(), seconds / 3)), seed + tries[k0])
+        if m is None: return
+        S = _solver(max(4, min(left(), seconds / 3)), seed + n)
         if S.Solve(m) in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-            new = keep + _relaxed_sessions(info, S, Q)
-            nl, nb = lost(new), bad(new)
-            if nl < cur_lost and nb <= cur_bad: cur, cur_lost, cur_bad = new, nl, nb
+            new = keep + _relaxed_sessions(info, S, Q); nw, nb = worth(new), bad(new)
+            if nw < cur_w and nb <= cur_bad: cur, cur_w, cur_bad = new, nw, nb
         m = S = info = Q = None; gc.collect()
+
+    tries = {}
+    while lost(cur) and left() > 8:                                    # phase 1: periods that are still missing
+        miss = unplaced_report(P, cur); by = {}
+        for u in miss: by[u["cls"]] = by.get(u["cls"], 0) + u["missing"]
+        order = [k for k, _ in sorted(by.items(), key=lambda kv: -kv[1]) if tries.get(k, 0) < 2]
+        if not order: break
+        k0 = order[0]; tries[k0] = tries.get(k0, 0) + 1
+        replan(k0, {f for u in miss if u["cls"] == k0 for f in A[u["assign"]]["faculty"]}, False, tries[k0])
+    done = set()
+    while virt(cur) and left() > 8:                                    # phase 2: replace invented rooms / substitutes by real ones
+        by = {}
+        for x in cur:
+            if isv(x): k = A[x["assign"]]["cls"]; by[k] = by.get(k, 0) + x["length"]
+        order = [k for k, _ in sorted(by.items(), key=lambda kv: -kv[1]) if k not in done]
+        if not order: break
+        k0 = order[0]; done.add(k0)
+        replan(k0, {f for x in cur if isv(x) and A[x["assign"]]["cls"] == k0 for f in A[x["assign"]]["faculty"]}, True, 7)
     return cur
 
 
@@ -1024,7 +1060,7 @@ def solve_any(P, freq_P, seconds, seed, one_per_day, rules):
     places as many periods as possible. A clash is never allowed at any step. Returns what was relaxed."""
     seconds = max(6.0, seconds * 0.8)          # model building, the independent checks and the repair steps also take time: keep 20% in reserve
     t0 = time.time(); left = lambda: seconds - (time.time() - t0)
-    base = ensure_rooms(freq_P if freq_P is not None else P)
+    base = fit_activity_blocks(ensure_rooms(freq_P if freq_P is not None else P))
     floor = base.get("min_per_day", MIN_PER_DAY) or 0
     stages = [(base, one_per_day, list(rules), [])]; notes = []; Q = base; one = one_per_day; rl = list(rules)
     if floor:
@@ -1046,8 +1082,8 @@ def solve_any(P, freq_P, seconds, seed, one_per_day, rules):
         stages.append((Q, one, rl, list(notes)))
     hopeless = any(i["severity"] == "warning" and "Not every lab can be placed" in i["message"] for i in capacity_notes(base))
     for i, (SP, so, sr, sn) in enumerate(stages):
-        if hopeless or left() < max(8, 0.6 * seconds): break          # the strict tries get at most 40% of the time; the rest is kept for the global solve
-        res = solve(SP, left(), seed, so, sr, phase1=max(3, seconds * (0.25 if i == 0 else 0.08))); gc.collect()
+        if hopeless or left() < max(8, 0.4 * seconds): break          # the strict tries get up to 60% of the time; the rest is kept for the global solve
+        res = solve(SP, left(), seed, so, sr, phase1=max(3, seconds * (0.25 if i == 0 else 0.15))); gc.collect()
         if res.get("sessions"):
             fixes, used = [], {}
             if any(opts_virtual(SP, x) for x in res["sessions"]):
@@ -1064,8 +1100,8 @@ def solve_any(P, freq_P, seconds, seed, one_per_day, rules):
         if True:
             Q2, ss = gl["P"], gl["sessions"]; log = []
             missing = unplaced_report(Q2, ss)
-            if missing:                                    # re-plan the affected classes so whole blocks fit, before the gap-filling safety net
-                ss = lns_repair(Q2, rl, ss, 0.4 * secs, seed); missing = unplaced_report(Q2, ss)
+            if missing or any(x.get("sub") or (Q2["options"].get(x["option"]) or {}).get("virtual") for x in ss):
+                ss = lns_repair(Q2, rl, ss, 0.4 * secs, seed); missing = unplaced_report(Q2, ss)      # re-plan: whole blocks, real rooms and teachers
             if missing:                                    # the global model left something out: place it with the safety net
                 ss, _, _, still = complete(Q2, ss, seconds=5, seed=seed)
                 missing = unplaced_report(Q2, ss)
