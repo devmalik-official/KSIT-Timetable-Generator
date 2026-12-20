@@ -1,0 +1,913 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#172B55"><title>KSIT Timetable Generator</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/static/fonts/plus-jakarta-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:'Plus Jakarta Sans';font-weight:400;font-display:swap;src:url(/static/fonts/plus-jakarta-sans-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Plus Jakarta Sans';font-weight:600;font-display:swap;src:url(/static/fonts/plus-jakarta-sans-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Plus Jakarta Sans';font-weight:800;font-display:swap;src:url(/static/fonts/plus-jakarta-sans-latin-800-normal.woff2) format('woff2')}
+:root{--bg:#F1E8DF;--ink:#172B55;--a:#F08024;--line:#D4AF37;--navy:#172B55;--orange:#F08024;--gold:#D4AF37;--red:#B83232;
+ --card:rgba(250,246,240,.95);--cell:#FFFDF9;--field:#fff;--muted:#64748b;--good:#E7F5EC;--goodt:#14532d;--warn:#FFF3D8;--warnt:#6b4a00;--err:#FCEAEA;--errt:#7f1d1d;--stripe:#E6DACB;
+ --steps:rgba(255,255,255,.82);--circle:#172B55;--veil:rgba(241,232,223,.12)}
+[data-theme="dark"]{--bg:#101827;--ink:#F1F5F9;--navy:#0B1424;--red:#EF5350;--card:rgba(28,41,59,.86);--cell:#26364B;--field:#26364B;--muted:#AEB9C8;
+ --good:#203B35;--goodt:#B9F5D0;--warn:#443820;--warnt:#FFE2A3;--err:#472B32;--errt:#FFB9B9;--stripe:#344256;
+ --steps:rgba(11,20,36,.88);--circle:#263B5E;--veil:rgba(11,20,36,.42)}
+*{box-sizing:border-box}
+html{min-height:100%;background:var(--bg)}
+html::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(var(--veil),var(--veil)),url("/static/ksitbuilding.webp") center/cover no-repeat}
+body{margin:0;font:15px/1.5 'Plus Jakarta Sans',system-ui,sans-serif;color:var(--ink);transition:color .3s}
+main{max-width:1200px;margin:auto;padding:24px 16px}
+h1{font-weight:800;margin:0}h2{color:var(--ink);margin:8px 0}
+button,.btn,input,select,textarea{font:inherit;border-radius:10px;border:1px solid var(--line);padding:9px 16px;background:var(--field);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-block}
+textarea{cursor:text}
+input[hidden]{display:none}
+button:hover,.btn:hover{border-color:var(--orange);background:var(--orange);color:#fff}
+button:disabled{opacity:.4;cursor:default;background:var(--field);color:var(--ink);border-color:var(--line)}
+.primary,button.on{background:var(--orange);color:#fff;border-color:var(--orange)}
+button.primary:disabled{background:var(--orange);color:#fff}
+:focus-visible{outline:3px solid #9aa2ff;outline-offset:2px}
+header{display:flex;align-items:stretch;gap:16px;margin-bottom:20px}
+.brand{flex:1;display:flex;align-items:center;gap:18px;background:var(--navy);color:#fff;padding:16px 24px;border-bottom:5px solid var(--gold);border-radius:14px}
+.brand h1{color:#fff;font-size:26px}.brand p{margin:4px 0 0;color:#E5EAF3}
+.brand-logo{width:80px;height:80px;object-fit:contain;background:#fff;border-radius:10px;padding:4px}
+.theme-toggle{display:flex;align-items:center;gap:4px;padding:6px;border:1px solid var(--gold);border-radius:14px;background:var(--card);align-self:center}
+.theme-icon-btn{background:transparent!important;border:2px solid transparent!important;font-size:22px;line-height:1;padding:6px 8px!important;transition:transform .15s}
+.theme-icon-btn[aria-pressed="true"]{border-color:var(--orange)!important}
+.theme-icon-btn:active{animation:iconPop .3s ease}
+@keyframes iconPop{0%{transform:scale(1)}40%{transform:scale(1.4)}70%{transform:scale(.9)}100%{transform:scale(1)}}
+.progress-steps{--pad:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;margin:20px 0;background:var(--steps);border:1px solid rgba(212,175,55,.7);border-radius:18px;padding:14px;backdrop-filter:blur(5px);box-shadow:0 5px 20px #00000029}
+.progress-step{flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;background:transparent!important;border:none!important;color:var(--ink)!important;padding:6px!important}
+.step-circle{width:42px;height:42px;display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid var(--gold);background:var(--circle);color:#fff;font-weight:800;transition:.25s}
+.step-label{font-size:13px;font-weight:800}
+.progress-step.active .step-circle{background:var(--orange);border-color:var(--orange);transform:scale(1.12);box-shadow:0 0 15px #F0802473}
+.progress-step.completed .step-circle{background:#167447;border-color:#167447}
+.progress-step:disabled{opacity:.55;cursor:default}
+.progress-step:not(:disabled):hover .step-circle{transform:scale(1.12)}
+.card{border-radius:18px;border-top:3px solid var(--gold);padding:24px;margin:16px 0;box-shadow:0 6px 24px #17213a24}
+.drop{display:block;border:2px dashed var(--orange);border-radius:16px;padding:48px 16px;text-align:center;cursor:pointer;transition:.15s}
+.drop.over,.drop:hover{background:var(--cell)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.msg{padding:8px 12px;border-radius:10px;margin:6px 0}
+.good{background:var(--good);color:var(--goodt)}.warning{background:var(--warn);color:var(--warnt)}.error{background:var(--err);color:var(--errt)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}
+.stat{background:var(--cell);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.stat b{display:block;font-size:24px;color:var(--orange)}.stat span{color:var(--muted);font-size:13px}
+.scroll{overflow-x:auto}table{border-collapse:separate;border-spacing:6px;width:100%}th{font-size:13px}
+td{vertical-align:top;min-width:118px;background:var(--cell);border-radius:10px;padding:4px}
+td.br{min-width:14px;background:repeating-linear-gradient(45deg,var(--stripe) 0 4px,transparent 4px 8px)}
+.spin{width:18px;height:18px;border:3px solid var(--line);border-top-color:var(--a);border-radius:50%;animation:r 1s linear infinite}
+@keyframes r{to{transform:rotate(360deg)}}
+/* Rules step */
+h3{margin:4px 0 8px;color:var(--ink)}small{color:var(--muted)}
+.panel{background:var(--cell);border:1px solid var(--line);border-radius:14px;padding:16px;margin:16px 0}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:12px 0}
+.field>b{display:block;margin-bottom:4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--orange);color:#fff;border-radius:999px;padding:2px 4px 2px 12px;font-size:13px}
+.chip button{background:transparent;border:0;color:#fff;padding:0 8px;border-radius:999px;font-size:16px;line-height:1.2}
+.chip button:hover{background:#00000030;color:#fff}
+.tog{padding:5px 12px;font-size:13px}
+.rule{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding:10px 0}
+.rule .row{margin:0}.rule button{padding:5px 12px;font-size:13px}
+.tag{display:inline-block;border-radius:6px;padding:0 8px;font-size:12px;color:#fff}.tag.must{background:#B83232}.tag.pref{background:#2F7D5B}
+.mgrid{border-spacing:4px;width:auto}.mgrid td{min-width:0;padding:0;background:transparent}
+.gcell{display:flex;align-items:center;justify-content:center;width:52px;height:38px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--ink);padding:0;font-weight:800}
+button.gcell.blocked{background:#B83232;border-color:#B83232;color:#fff}
+span.gcell.off{background:var(--stripe);color:var(--muted);cursor:not-allowed}
+.msg ul{margin:6px 0 0;padding-left:20px}
+/* Welcome screen */
+.welcome-screen{min-height:100vh;width:100%;position:relative;display:flex;align-items:center;justify-content:center;text-align:center;padding:40px 20px 100px;cursor:pointer;color:#fff;background:linear-gradient(rgba(11,20,36,.82),rgba(23,43,85,.78)),url("/static/ksitbuilding.webp") center/cover}
+.welcome-content{max-width:850px;animation:welcomeFade 1.2s ease}
+.welcome-logo{width:105px;height:105px;object-fit:contain;margin-bottom:25px;background:#fff;border-radius:14px;padding:6px}
+.welcome-small{color:#D4AF37;letter-spacing:6px;font-size:14px;font-weight:800;margin:0}
+.welcome-content h1{font-size:clamp(28px,5vw,48px);margin:12px 0;line-height:1.2;color:#fff}
+.welcome-line{width:100px;height:4px;background:#F08024;margin:25px auto;border-radius:10px}
+.welcome-content h2{font-size:clamp(20px,3vw,30px);color:#D4AF37;letter-spacing:2px;line-height:1.5}
+.welcome-tagline{font-size:16px;color:#F1F5F9;margin-top:20px}
+.continue-prompt{margin-top:65px;display:flex;flex-direction:column;align-items:center;gap:12px;font-size:13px;font-weight:800;letter-spacing:3px}
+.continue-arrow{color:#F08024;font-size:28px;animation:arrowBounce 1.5s infinite}
+.welcome-footer{position:absolute;bottom:0;width:100%;padding:20px;background:rgba(11,20,36,.65);color:#D4AF37;font-size:12px;letter-spacing:1px;text-align:center}
+@keyframes arrowBounce{0%,100%{transform:translateY(0)}50%{transform:translateY(8px)}}
+@keyframes welcomeFade{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media(max-width:600px){.brand{padding:12px}.brand h1{font-size:19px}.brand-logo{width:56px;height:56px}.progress-step{padding:2px!important}.step-label{font-size:10px}.step-circle{width:34px;height:34px}}
+@media print{html::before{display:none}header,.progress-steps,.row,.drop,.noprint{display:none}body{background:#fff;color:#000}.card{box-shadow:none;padding:0;background:#fff;border:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+/* Timetable sheet: fixed look of the college master timetable (always black on white, like paper) */
+.sheet-wrap{overflow-x:auto;padding:4px 0}
+.sheet{background:#fff;color:#000;font:14px/1.25 "Times New Roman",Times,serif;width:1060px;padding:14px 18px 18px;margin:0 auto;box-sizing:border-box}
+.sheet *{box-sizing:border-box}
+.sh-head{display:flex;align-items:center;gap:14px;margin-bottom:8px}
+.sh-logo{width:78px;height:78px;object-fit:contain;flex:none}
+.sh-titles{flex:1;text-align:center;padding-right:78px}
+.sh-titles .t1{font-size:25px;font-weight:700;letter-spacing:.3px}
+.sh-titles .t2{font-size:19px;font-weight:700}
+.sh-titles .t3{font-size:16px;font-weight:700}
+.sheet table{border-collapse:collapse;width:100%;table-layout:fixed;border-spacing:0}
+.sheet td,.sheet th{border:1px solid #000;padding:3px 4px;text-align:center;vertical-align:middle;background:#fff;color:#000;font-weight:400;min-width:0;border-radius:0;font-size:14px}
+.sheet th{font-weight:700}
+.sheet .l{text-align:left;font-weight:700}
+.sheet .nb{border:0;background:#fff}
+.sheet .hd{font-weight:700;font-size:15px}
+.sheet .tm{font-weight:700;font-size:13.5px;line-height:1.25}
+.sheet .dy{font-weight:700;font-size:15px}
+.sheet .brk{font-weight:700;padding:0;font-size:15px;letter-spacing:1px;position:relative}
+.sheet .brk .v{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-90deg);white-space:nowrap}
+.sheet .brk.r1 .v{display:none}
+.sheet .brk.r2 .v{font-size:11.5px;letter-spacing:0}
+.sheet .brk-t{font-weight:700;font-size:12.5px;line-height:1.25;padding:2px}
+.sheet .cell{height:50px;font-size:14px;line-height:1.2}
+.sheet .cell b{font-weight:400}
+.sheet .ln{display:block}
+.sheet .span{display:flex;align-items:center;gap:4px}
+.sheet .span .txt{flex:0 1 auto;min-width:0;white-space:nowrap;text-align:center;line-height:1.25}
+.sheet .span .bar{flex:1;height:0;border-top:1px solid #000;position:relative;min-width:8px}
+.sheet .span .ah{width:0;height:0;border-top:4px solid transparent;border-bottom:4px solid transparent;flex:none;margin:0 -4px}
+.sheet .span .ah.L{border-right:8px solid #000}
+.sheet .span .ah.R{border-left:8px solid #000}
+.sheet .span .bar.f{flex:1}
+.sh-sub{margin-top:14px}
+.sh-sub th{font-size:15px}
+.sh-sub td{text-align:left;font-size:13.5px;text-transform:uppercase;padding:2px 6px;height:22px}
+.sh-sub td.c{text-align:center;overflow-wrap:anywhere;word-break:break-word;line-height:1.2}
+.sh-sub td{overflow-wrap:anywhere;word-break:break-word;line-height:1.25;height:auto;vertical-align:middle}
+.sh-sub td.f{text-transform:none}
+.dl-menu{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dl-menu select{padding:9px 12px}
+.details summary{cursor:pointer;font-weight:800;color:var(--ink)}
+.details .fields{margin-top:12px}
+.details label{display:block;font-size:13px;font-weight:700}
+.details input[type=text]{width:100%;cursor:text;margin-top:4px;padding:7px 10px}
+.details .codes{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-top:10px}
+::placeholder{color:var(--muted);opacity:.55;font-weight:400}
+.off-screen{position:fixed;left:-20000px;top:0;pointer-events:none}
+
+/* ===== polish: motion, overlays, toasts, responsive ===== */
+:root{--pad:14px;--ease:cubic-bezier(.2,.7,.2,1)}
+a{color:var(--orange)}a:hover{text-decoration:none}
+.boot{min-height:60vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;color:var(--ink)}
+.spin.big{width:44px;height:44px;border-width:4px}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes fadeOut{to{opacity:0;transform:translateY(8px)}}
+@keyframes cardIn{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes toastIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+@keyframes slide{0%{left:-40%}100%{left:100%}}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 #F0802466}50%{box-shadow:0 0 0 10px #F0802400}}
+.card{animation:cardIn .55s var(--ease) both;backdrop-filter:blur(8px);background:var(--card)}
+.stage{animation:fadeUp .4s var(--ease) both}
+.msg,.rule,.panel{animation:fadeUp .35s var(--ease) both}
+.stat{animation:fadeUp .45s var(--ease) both}
+.stat:nth-child(2){animation-delay:.05s}.stat:nth-child(3){animation-delay:.1s}.stat:nth-child(4){animation-delay:.15s}.stat:nth-child(5){animation-delay:.2s}.stat:nth-child(6){animation-delay:.25s}
+button,.btn,input,select,textarea{transition:background .2s,border-color .2s,color .2s,transform .15s,box-shadow .2s}
+button:not(:disabled):active,.btn:active{transform:scale(.97)}
+button.primary:not(:disabled):hover{box-shadow:0 6px 16px #F0802459;transform:translateY(-1px)}
+button.primary:not(:disabled):not(.tog){animation:none}
+input:focus,select:focus,textarea:focus{border-color:var(--orange);box-shadow:0 0 0 3px #F0802433;outline:none}
+:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+.danger{background:var(--red)!important;border-color:var(--red)!important;color:#fff!important}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.drop svg{width:44px;height:44px;color:var(--orange);transition:transform .3s var(--ease)}
+.drop:hover svg,.drop.over svg{transform:translateY(-4px)}
+.drop.over{border-style:solid;background:var(--cell);transform:scale(1.01)}
+.progress-steps{position:relative}
+.progress-steps::before,.progress-steps::after{content:"";position:absolute;top:calc(var(--pad) + 26px);left:calc(var(--pad) + (100% - var(--pad)*2)*.1);height:3px;border-radius:3px;z-index:0}
+.progress-steps::before{width:calc((100% - var(--pad)*2)*.8);background:rgba(212,175,55,.35)}
+.progress-steps::after{width:calc((100% - var(--pad)*2)*.2*var(--p,0));background:#167447;transition:width .6s var(--ease)}
+.progress-step{position:relative;z-index:1}
+.progress-step.active .step-circle{animation:pulse 2s infinite}
+.step-label{transition:color .2s}
+.overlay{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(11,20,36,.5);backdrop-filter:blur(4px);animation:fadeIn .25s .35s both}
+.modal{background:var(--cell);color:var(--ink);border:1px solid var(--line);border-top:4px solid var(--orange);border-radius:18px;padding:28px;width:min(440px,100%);text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px;box-shadow:0 20px 60px #0006;animation:cardIn .4s var(--ease) .35s both}
+.modal h3{margin:0}
+.pbar{width:100%;height:10px;border-radius:99px;background:var(--stripe);overflow:hidden;position:relative}
+.pbar i{display:block;height:100%;background:linear-gradient(90deg,var(--orange),var(--gold));border-radius:99px;transition:width .3s linear}
+.pbar.ind i{position:absolute;width:40%;animation:slide 1.2s infinite ease-in-out}
+.toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:100;max-width:calc(100vw - 32px)}
+.toast{background:var(--navy);color:#fff;border-left:4px solid #3FB97A;padding:11px 16px;border-radius:12px;box-shadow:0 10px 30px #0005;animation:toastIn .35s var(--ease) both,fadeOut .35s 3.3s forwards;font-weight:600}
+.toast.err{border-left-color:#EF5350}
+[data-theme="dark"] .toast{background:#0B1424;border:1px solid var(--line);border-left-width:4px}
+.fit{max-width:1060px;margin:0 auto;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;border-radius:10px;box-shadow:0 8px 30px #0003;animation:cardIn .6s var(--ease) both}
+.fit .sheet{margin:0}
+.crash{max-width:560px;margin:12vh auto;padding:28px;background:var(--card);border-radius:18px;border-top:3px solid var(--red);text-align:center}
+.hint{color:var(--muted);font-size:13px;margin:4px 0 12px}
+input[type=range]{padding:0;width:min(420px,100%);accent-color:var(--orange);cursor:pointer;border:0;background:transparent}
+.rule button,.row button{white-space:nowrap}
+@media(max-width:600px){
+ main{padding:12px 10px}header{gap:8px;margin-bottom:10px}
+ .brand{padding:10px 12px;gap:10px;min-width:0;border-bottom-width:4px}.brand h1{font-size:16px;line-height:1.2}.brand p{font-size:12px;margin:2px 0 0}.brand-logo{width:46px;height:46px;flex:none}
+ .theme-toggle{padding:3px;gap:0;border-radius:12px}.theme-icon-btn{font-size:17px;padding:4px 5px!important}
+ .card{padding:16px;border-radius:14px}.progress-steps{--pad:4px;padding:8px 4px;margin:12px 0}
+ .progress-steps::before,.progress-steps::after{top:calc(var(--pad) + 8px + 19px)}
+ .fields{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.toasts{left:16px;right:16px;bottom:12px}
+ .row{gap:6px}.row>button,.row>.btn,.row>select{flex:1 1 auto}.dl-menu{width:100%}.dl-menu select{flex:1 1 100%}.dl-menu button{flex:1 1 100%}
+}
+
+/* Rules builder */
+.sumbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:14px 0}
+.sumstat{display:flex;flex-direction:column;align-items:center;min-width:64px;background:var(--cell);border:1px solid var(--line);border-radius:12px;padding:6px 12px}.sumstat b{font-size:22px;line-height:1.1}.sumstat span{font-size:12px;color:var(--muted)}
+.pill{display:inline-block;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600;background:var(--cell);color:var(--muted);border:1px solid var(--line)}
+.pill.ok{background:var(--good);color:var(--goodt);border-color:transparent}.pill.warn{background:var(--warn);color:var(--warnt);border-color:transparent}.pill.bad{background:var(--err);color:var(--errt);border-color:transparent}
+.pill.sm{font-size:12px;padding:1px 10px;margin-left:8px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:8px 0 12px}
+.tabs button{border:0;border-bottom:3px solid transparent;border-radius:8px 8px 0 0;background:transparent;padding:8px 14px;font-weight:600;color:var(--muted)}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--orange)}
+.tpls{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-bottom:12px}
+.tpl{display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:left;background:var(--cell);border:1px solid var(--line);border-radius:12px;padding:12px 14px;transition:transform .15s var(--ease),border-color .15s,box-shadow .15s;animation:fadeUp .3s var(--ease) both}
+.tpl b{color:var(--ink);font-size:14px}.tpl span{color:var(--muted);font-size:12.5px;font-weight:400;line-height:1.35}
+.tpl.on{background:var(--cell);color:var(--ink)}.tpl:hover,.tpl.on{transform:translateY(-2px);border-color:var(--orange);box-shadow:0 6px 16px #0000001a}
+.builder{border-color:var(--orange)}
+.bhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ghost{background:transparent;border:1px solid var(--line);padding:4px 12px;font-size:13px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:6px 0 10px}
+.seg button{border:0;border-radius:0;background:var(--field);padding:6px 16px;display:flex;flex-direction:column;align-items:center;line-height:1.2}.seg button small{font-size:11px;font-weight:400}
+.seg button.on{color:#fff}.seg button.on small{color:#ffffffcc}.seg button.on.must{background:#B83232}.seg button.on.pref{background:#2F7D5B}
+.mini{padding:2px 10px;font-size:12px;border-radius:999px;background:transparent;border:1px dashed var(--line);color:var(--muted)}
+.cathead{margin:12px 0 0;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700}
+
+/* ===== Professional skin (visual layer only) ===== */
+:root{--bg:#EBF0F6;--line:#D3DBE6;--card:rgba(255,255,255,.97);--cell:#F5F8FB;--field:#fff;--steps:rgba(255,255,255,.96);--veil:transparent;--shadow:0 1px 2px rgba(23,43,85,.06),0 8px 28px rgba(23,43,85,.07)}
+[data-theme="dark"]{--bg:#0E1626;--line:#32435C;--card:rgba(24,36,54,.96);--cell:#202F45;--steps:rgba(18,28,44,.96);--shadow:0 1px 2px #0006,0 8px 28px #0004}
+html::before{background:linear-gradient(rgba(23,43,85,.045) 1px,transparent 1px) 0 0/44px 44px,linear-gradient(90deg,rgba(23,43,85,.045) 1px,transparent 1px) 0 0/44px 44px,linear-gradient(180deg,var(--bg),var(--bg))}
+[data-theme="dark"] html::before,[data-theme="dark"]::before{opacity:.8}
+body{font-size:14.5px;-webkit-font-smoothing:antialiased}
+main{padding-top:8px;min-height:70vh}
+h2{font-size:22px;letter-spacing:-.01em}
+button:not(.primary):not(.on):not(.danger):not(.tog):hover,.btn:hover{background:var(--cell);border-color:var(--navy);color:var(--ink)}
+[data-theme="dark"] button:not(.primary):not(.on):not(.danger):not(.tog):hover,[data-theme="dark"] .btn:hover{border-color:var(--gold)}
+.primary{background:linear-gradient(180deg,#F58A2E,#E5731A);border-color:#D86A14;font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+button.primary:not(:disabled):hover{background:linear-gradient(180deg,#F79A47,#EA7A22);color:#fff}
+button,.btn,input,select,textarea{border-radius:8px}
+.card{border:1px solid var(--line);border-top:3px solid var(--navy);border-radius:14px;box-shadow:var(--shadow);padding:28px}
+[data-theme="dark"] .card{border-top-color:var(--gold)}
+.panel,.stat,.sumstat,.tpl{border-radius:10px}
+.stat b{color:var(--navy);font-size:26px}[data-theme="dark"] .stat b{color:var(--gold)}
+.stat{border-left:3px solid var(--gold)}
+.drop{border:2px dashed #9FB0C8;background:var(--cell);padding:54px 16px}
+.drop:hover,.drop.over{border-color:var(--orange);background:rgba(240,128,36,.06)}
+/* app bar */
+header.appbar{display:block;margin:0;padding:0;position:sticky;top:0;z-index:60;background:linear-gradient(180deg,#1B3263,#142550);border-bottom:3px solid var(--gold);box-shadow:0 4px 18px rgba(11,20,36,.25)}
+.appbar-in{max-width:1200px;margin:auto;padding:10px 16px;display:flex;align-items:center;gap:18px}
+.appbar .brand{background:none;border:0;border-radius:0;padding:0;gap:14px;flex:1;min-width:0;display:flex;align-items:center}
+.appbar .brand-logo{width:50px;height:50px;border-radius:8px;padding:3px}
+.appbar .brand h1{font-size:18px;letter-spacing:.01em}.appbar .brand p{margin:1px 0 0;font-size:12px;color:#B9C6DD}
+.nav{display:flex;gap:4px}
+.nav button{background:transparent;border:0;border-bottom:2px solid transparent;border-radius:6px;color:#DCE5F5;padding:8px 14px;font-weight:600;display:inline-flex;gap:7px;align-items:center}
+.nav button:hover{background:rgba(255,255,255,.1)!important;color:#fff!important;border-color:transparent!important}
+.nav button[aria-current="page"]{color:#fff;border-bottom-color:var(--orange);background:rgba(255,255,255,.08)}
+.nav svg,.mode svg{width:17px;height:17px}
+.mode{display:flex;gap:2px;padding:3px;border-radius:10px;background:rgba(255,255,255,.1)}
+.mode button{background:transparent;border:0;color:#C9D5EA;padding:6px 8px;border-radius:7px;display:flex}
+.mode button[aria-pressed="true"]{background:#fff;color:#172B55}
+.mode button:hover{background:rgba(255,255,255,.2);color:#fff}.mode button[aria-pressed="true"]:hover{background:#fff;color:#172B55}
+/* steps */
+.progress-steps{border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);margin:20px 0 16px}
+.progress-steps::before{background:var(--line)}
+.step-circle{border-color:var(--line);background:var(--cell);color:var(--muted);font-weight:700}
+.progress-step.active .step-circle{background:var(--navy);border-color:var(--navy);color:#fff;animation:none;box-shadow:0 0 0 5px rgba(240,128,36,.25)}
+[data-theme="dark"] .progress-step.active .step-circle{background:var(--orange);border-color:var(--orange)}
+.progress-step.completed .step-circle{color:#fff}
+.step-label{font-weight:600;color:var(--muted)}.progress-step.active .step-label{color:var(--ink);font-weight:800}
+/* footer */
+footer.appfoot{margin-top:28px;background:#0F1D3D;color:#AEBBD3;border-top:3px solid var(--gold);font-size:12.5px}
+.appfoot-in{max-width:1200px;margin:auto;padding:18px 16px;display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;align-items:center}
+.appfoot b{color:#fff}.appfoot button{background:none;border:0;padding:0;color:var(--gold);text-decoration:underline;font-size:12.5px}
+.appfoot button:hover{background:none!important;color:#fff!important}
+/* welcome */
+.welcome-screen{display:block;text-align:left;cursor:default;padding:0;background:linear-gradient(105deg,rgba(11,20,36,.94) 8%,rgba(23,43,85,.82) 55%,rgba(23,43,85,.6)),url("/static/ksitbuilding.webp") center/cover no-repeat}
+.w-main{max-width:1180px;margin:auto;min-height:calc(100vh - 62px);display:grid;grid-template-columns:1.05fr .95fr;gap:48px;align-items:center;padding:56px 24px}
+.w-copy .welcome-logo{margin:0 0 22px}
+.w-kicker{color:var(--gold);font-weight:700;font-size:14px;margin:0 0 8px}
+.w-copy h1{font-size:clamp(30px,4.2vw,50px);line-height:1.1;letter-spacing:-.02em;color:#fff;margin:0 0 6px}
+.w-copy h2{font-size:clamp(18px,2.2vw,24px);color:#F3C95A;font-weight:600;letter-spacing:0;margin:6px 0 18px}
+.w-copy p.lead{font-size:16.5px;line-height:1.65;color:#D8E1F0;max-width:520px;margin:0 0 26px}
+.w-cta{display:flex;gap:12px;flex-wrap:wrap}
+.w-cta button{padding:13px 26px;font-weight:700;font-size:15px}
+.w-cta .ghostw{background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}
+.w-cta .ghostw:hover{background:rgba(255,255,255,.12)!important;color:#fff!important;border-color:#fff!important}
+.w-points{list-style:none;padding:0;margin:30px 0 0;display:flex;gap:10px 26px;flex-wrap:wrap;color:#B9C6DD;font-size:13.5px}
+.w-points li{display:flex;gap:8px;align-items:center}.w-points svg{width:16px;height:16px;color:#5FD39A}
+.w-board{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.2);border-radius:16px;padding:18px;backdrop-filter:blur(8px);box-shadow:0 24px 60px rgba(0,0,0,.35);animation:welcomeFade .9s .2s both}
+.w-board header{display:flex;justify-content:space-between;color:#fff;font-weight:700;font-size:13px;margin:0 0 12px;gap:0}
+.w-board header span:last-child{color:#5FD39A;font-weight:600}
+.w-grid{display:grid;grid-template-columns:44px repeat(6,1fr);gap:6px}
+.w-grid i{font-style:normal;color:#9FB0CC;font-size:11px;font-weight:700;display:flex;align-items:center}
+.w-grid u{height:34px;border-radius:6px;background:rgba(255,255,255,.08);text-decoration:none;animation:cellOn 7s var(--d) infinite both}
+.w-grid u.a{--c:#F08024}.w-grid u.b{--c:#D4AF37}.w-grid u.c{--c:#3FA7D6}.w-grid u.d{--c:#5FD39A}
+@keyframes cellOn{0%,12%{background:rgba(255,255,255,.08)}22%,70%{background:var(--c)}85%,100%{background:rgba(255,255,255,.08)}}
+.w-board small{display:block;margin-top:12px;color:#9FB0CC;font-size:12px}
+.welcome-footer{position:static;margin:0;padding:18px 24px;text-align:center;letter-spacing:0}
+@media(max-width:860px){.w-main{grid-template-columns:1fr;gap:32px;padding:36px 18px}.w-board{order:2}}
+/* about */
+.about-hero{border-radius:14px;overflow:hidden;color:#fff;padding:44px 36px;margin:20px 0 0;background:linear-gradient(100deg,rgba(11,20,36,.92),rgba(23,43,85,.78)),url("/static/ksitbuilding.webp") center/cover;border-bottom:3px solid var(--gold);box-shadow:var(--shadow);animation:cardIn .5s var(--ease) both}
+.about-hero h2{color:#fff;font-size:clamp(24px,3.4vw,34px);margin:0 0 10px}.about-hero p{max-width:640px;margin:0;color:#D8E1F0;font-size:16px;line-height:1.65}
+.about-sec{display:grid;grid-template-columns:200px 1fr;gap:12px 32px;padding:24px 0;border-top:1px solid var(--line)}
+.about-sec:first-child{border-top:0;padding-top:4px}
+.about-sec>h3{margin:0;font-size:16px}.about-sec>div>p:first-child{margin-top:0}
+.about-sec ul{margin:0;padding-left:20px;display:grid;gap:7px}
+.about-steps{counter-reset:s;list-style:none;padding:0!important;display:grid;gap:12px!important}
+.about-steps li{counter-increment:s;display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start}
+.about-steps li::before{content:counter(s);width:30px;height:30px;border-radius:50%;background:var(--navy);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:13px}
+[data-theme="dark"] .about-steps li::before{background:var(--orange)}
+.about-steps b{display:block}
+.sysinfo{width:100%;border-spacing:0}.sysinfo td{background:transparent;border-radius:0;border-bottom:1px solid var(--line);padding:9px 6px;min-width:0}.sysinfo td:first-child{color:var(--muted);width:200px}
+@media(max-width:700px){.about-sec{grid-template-columns:1fr}.appbar .brand p{display:none}.nav button span{display:none}.appbar-in{gap:8px}.about-hero{padding:28px 20px}}
+@media(max-width:600px){header.appbar .brand h1{font-size:15px}.appbar .brand-logo{width:40px;height:40px}}
+
+/* ===== Visibility + richer look (v2) ===== */
+:root{--field:#fff;--btn-top:#FFFFFF;--btn-bot:#EEF2F8;--btn-line:#B7C4D8;--bg:#E9EEF5}
+[data-theme="dark"]{--field:#263750;--btn-top:#33465F;--btn-bot:#263750;--btn-line:#5A7092;--cell:#1F2E44}
+html::before{background:linear-gradient(rgba(233,238,245,.88),rgba(233,238,245,.93)),url("/static/ksitbuilding.webp") center/cover no-repeat}
+[data-theme="dark"] html::before{background:linear-gradient(rgba(11,20,36,.86),rgba(11,20,36,.93)),url("/static/ksitbuilding.webp") center/cover no-repeat;opacity:1}
+body{color:var(--ink)}
+button,.btn{background-image:linear-gradient(180deg,var(--btn-top),var(--btn-bot));border:1px solid var(--btn-line);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(11,20,36,.14),inset 0 1px 0 rgba(255,255,255,.35)}
+input,select,textarea{background:var(--field);color:var(--ink);border:1px solid var(--btn-line);box-shadow:inset 0 1px 2px rgba(11,20,36,.08)}
+input[type=number],input[type=text]{color:var(--ink);-webkit-text-fill-color:var(--ink);font-weight:600}
+select option{background:var(--field);color:var(--ink)}
+button:not(.primary):not(.on):not(.danger):not(.tog):hover,.btn:hover{background-image:linear-gradient(180deg,var(--btn-top),var(--btn-top));border-color:var(--orange);color:var(--ink);transform:translateY(-1px);box-shadow:0 4px 12px rgba(11,20,36,.18)}
+.primary,button.primary{color:#fff;border-color:#C9620F;box-shadow:0 2px 6px rgba(240,128,36,.4),inset 0 1px 0 rgba(255,255,255,.3);text-shadow:0 1px 1px rgba(0,0,0,.2)}
+button.primary:disabled{opacity:.55}
+button:disabled{opacity:.55;background-image:none}
+.card{border-top:4px solid var(--gold);box-shadow:0 10px 34px rgba(11,20,36,.16)}
+.card h2{padding-bottom:10px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.msg{border-left:5px solid currentColor;border-radius:8px;padding:11px 16px;font-weight:500}
+.msg.good{border-left-color:#2E9E62}.msg.warning{border-left-color:#E0A100}.msg.error{border-left-color:#D24545}
+.msg summary{cursor:pointer;font-weight:600}.msg details[open]>summary{margin-bottom:6px}
+.msg button{padding:5px 14px;font-size:13px;margin-left:6px}
+[data-theme="dark"] .msg.warning{background:#3B3220;color:#FFE3A6}
+.panel,.stat,.sumstat,.tpl{box-shadow:0 1px 3px rgba(11,20,36,.1)}
+.progress-steps{box-shadow:0 6px 22px rgba(11,20,36,.14);border-top:3px solid var(--gold)}
+.step-circle{border-width:2px;border-color:var(--btn-line)}
+.progress-step.active .step-circle{background:linear-gradient(180deg,#F58A2E,#E5731A);border-color:#C9620F;box-shadow:0 0 0 5px rgba(240,128,36,.25)}
+.chip{background:var(--navy);border:1px solid var(--gold)}
+.tpl:hover,.tpl.on{border-color:var(--orange)}
+.hint,small{color:var(--muted)}
+[data-theme="dark"] .hint,[data-theme="dark"] small{color:#C3CEDF}
+label{color:var(--ink)}
+input[type=checkbox]{accent-color:var(--orange);width:17px;height:17px}
+.stat b{color:var(--orange)}
+
+[data-theme="dark"]::before{background:linear-gradient(rgba(11,20,36,.88),rgba(11,20,36,.94)),url("/static/ksitbuilding.webp") center/cover no-repeat!important;opacity:1!important}
+.nav button,.mode button,.progress-step,.appfoot button,.tabs button,.seg button,.chip button,.ghost,.theme-icon-btn,.tpl,.gcell,.mini{background-image:none!important;box-shadow:none}
+.tpl,.gcell{box-shadow:0 1px 3px rgba(11,20,36,.1)}
+.nav button:hover,.mode button:hover{transform:none!important}
+.progress-step:hover{transform:none!important}
+#root{min-height:100vh;display:flex;flex-direction:column}#root>main{width:100%;flex:1}
+@media print{.appbar,.appfoot{display:none}}
+</style>
+<script>try{var t=localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+<div id="root"><div class="boot"><span class="spin big"></span><p>Loading the timetable generator…</p></div></div>
+<noscript><p style="padding:24px">This app needs JavaScript. Please enable it and reload.</p></noscript>
+<script src="/static/vendor/react.production.min.js"></script>
+<script src="/static/vendor/react-dom.production.min.js"></script>
+<script src="/static/vendor/babel.min.js"></script>
+<script src="/static/vendor/html2canvas.min.js"></script>
+<script src="/static/vendor/jspdf.umd.min.js"></script>
+<script>setTimeout(function(){var r=document.getElementById('root');if(r&&r.querySelector('.boot'))r.innerHTML='<div class="boot"><h2>The app could not start</h2><p>Open it through the server (run <b>uvicorn app:app --port 8000</b> and visit http://localhost:8000) and reload the page.</p></div>'},12000)</script>
+<script type="text/babel">
+const {useState,useEffect,useLayoutEffect,useRef}=React;
+const KEY='tt2';
+const norm=r=>({faculty:[],classes:[],subjects:[],subject_type:'',days:[],periods:[],hard:true,...r});
+const empty={version:2,problem:null,issues:[],assumptions:[],result:null,rules:[],meta:{}};
+const load=()=>{try{const d=JSON.parse(localStorage.getItem(KEY));return d&&Array.isArray(d.issues)?{...empty,...d,rules:(d.rules||[]).map(norm),meta:d.meta||{}}:empty}catch{return empty}};
+const post=async(url,body,signal)=>{const file=body instanceof FormData;const r=await fetch(url,{method:'POST',signal,body:file?body:JSON.stringify(body),headers:file?{}:{'Content-Type':'application/json'}});if(!r.ok){const t=await r.text();let m=t;try{const d=JSON.parse(t).detail;m=typeof d==='string'?d:JSON.stringify(d)}catch{}throw Error(m.slice(0,300))}return r};
+const save=(blob,name)=>{const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)};
+const time=m=>`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;
+const hue=t=>[...t].reduce((n,c)=>(n*31+c.charCodeAt(0))%360,7);
+const STEPS=['Upload','Check Data','Rules','Generate','Timetable'];
+
+function Count({to}){const [v,setV]=useState(0);useEffect(()=>{let raf,t0;const f=t=>{t0=t0||t;const p=Math.min(1,(t-t0)/700);setV(Math.round(to*(1-Math.pow(1-p,3))));if(p<1)raf=requestAnimationFrame(f)};raf=requestAnimationFrame(f);return()=>cancelAnimationFrame(raf)},[to]);return v}
+
+function Busy({label,opt}){
+ const [t,setT]=useState(0),btn=useRef(null);
+ useEffect(()=>{const t0=Date.now(),i=setInterval(()=>setT((Date.now()-t0)/1000),200);btn.current?.focus();return()=>clearInterval(i)},[]);
+ const secs=opt?.secs,pct=secs?Math.min(96,t/secs*100):0;
+ return <div className="overlay" role="alertdialog" aria-live="polite" aria-label={label}><div className="modal">
+  <span className="spin big"/><h3>{label}</h3>
+  {secs?<><div className="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(pct)}><i style={{width:pct+'%'}}/></div>
+   <small>{Math.floor(t)}s of up to {secs}s{t>secs?' · finishing up…':' · it uses the time to improve the timetable'}</small></>
+   :<div className="pbar ind"><i/></div>}
+  {opt?.cancel&&<button ref={btn} type="button" onClick={opt.cancel}>Cancel</button>}</div></div>;
+}
+
+class Boundary extends React.Component{
+ state={e:null};static getDerivedStateFromError(e){return{e}}
+ render(){return this.state.e?<div className="crash"><h2>Something went wrong</h2><p>{String(this.state.e.message||this.state.e)}</p>
+  <div className="row" style={{justifyContent:'center'}}><button className="primary" onClick={()=>location.reload()}>Reload the page</button>
+  <button onClick={()=>{try{localStorage.removeItem(KEY)}catch{}location.reload()}}>Reset saved data and reload</button></div></div>:this.props.children}
+}
+
+function Fit({children}){
+ const box=useRef(null),[k,setK]=useState(1),[h,setH]=useState(null);
+ useEffect(()=>{const el=box.current;if(!el)return;const inner=el.firstChild.firstChild;
+  const upd=()=>{const s=Math.max(.6,Math.min(1,el.clientWidth/1060));setK(s);setH(inner.offsetHeight*s)};upd();
+  const ro=new ResizeObserver(upd);ro.observe(el);ro.observe(inner);return()=>ro.disconnect()},[]);
+ return <><div className="fit" ref={box}><div style={{width:1060*k,height:h||undefined}}><div style={{transform:`scale(${k})`,transformOrigin:'top left',width:1060}}>{children}</div></div></div>
+  {k<1&&<p className="hint noprint">Swipe sideways to see the whole sheet. The download is always full size.</p>}</>;
+}
+
+
+/* ---------- rules: plain data, described in words, no text parsing ---------- */
+const join=a=>a.join(', ');
+const describe=(r,P)=>{
+ if(r.type==='lab_frequency'){const w=r.subjects.length?join(r.subjects.map(s=>P.components[s].display)):'All labs';return `${w}: ${r.sessions===1?'one session a week (all periods in one continuous block)':r.sessions+' sessions a week'}`}
+ const who=[r.faculty.length&&join(r.faculty.map(f=>P.faculty[f].name)),r.classes.length&&'class '+join(r.classes),r.subjects.length&&join(r.subjects.map(s=>P.components[s].display)),
+  r.subject_type&&(r.subject_type==='Laboratory'?'lab sessions':'theory sessions')].filter(Boolean).join(' · ')||'All sessions';
+ const when=[r.days.length&&join(r.days),r.periods.length&&(r.periods.length>1?'periods ':'period ')+join(r.periods)].filter(Boolean).join(', ');
+ if(r.type==='max_consecutive')return `${r.faculty.length?who:'All teachers'}: at most ${r.max} period${+r.max===1?'':'s'} in a row`;
+ if(r.type==='max_days')return `${r.faculty.length?who:'All teachers'}: at most ${r.max} day${+r.max===1?'':'s'} a week`;
+ if(r.type==='block')return `${who}: not on ${when}`;
+ if(r.type==='only')return `${who}: only on ${when}`;
+ return `${who}: at most ${r.max} period${+r.max===1?'':'s'} a day (${r.faculty.length?'per teacher':'per class'})`;
+};
+const matchRule=(r,a,P)=>(!r.faculty.length||r.faculty.some(f=>a.faculty.includes(f)))&&(!r.classes.length||r.classes.includes(a.cls))&&(!r.subjects.length||r.subjects.includes(a.comp))&&(!r.subject_type||P.components[a.comp].type===r.subject_type);
+const countRule=(r,P)=>r.type==='max_consecutive'||r.type==='max_days'?(r.faculty.length?r.faculty.length:new Set(P.assignments.flatMap(a=>a.faculty)).size):r.type==='lab_frequency'?P.assignments.filter(a=>matchRule(r,a,P)).length:P.assignments.filter(a=>matchRule(r,a,P)).reduce((n,a)=>n+P.components[a.comp].periods/P.components[a.comp].block,0);
+const ruleOk=(r,P)=>r.faculty.every(f=>f in P.faculty)&&r.classes.every(c=>P.assignments.some(a=>a.cls===c))&&r.subjects.every(s=>s in P.components)&&r.days.every(d=>P.days.includes(d))&&r.periods.every(p=>p>=1&&p<=P.periods.length);
+const freeAt=(f,d,p)=>!f.windows.length||f.windows.some(([wd,a,b])=>(wd==='All days'||wd===d)&&a<=p.start&&p.end<=b);
+const blank=()=>({hard:true,type:'block',faculty:[],classes:[],subjects:[],subject_type:'',days:[],periods:[],max:3});
+
+const Tog=({on,onClick,children,disabled})=><button type="button" className={'tog'+(on?' on':'')} aria-pressed={!!on} disabled={disabled} onClick={onClick}>{children}</button>;
+
+function Multi({label,options,value,onChange}){
+ const lab=v=>(options.find(o=>o[0]===v)||[v,v])[1];
+ return <div className="field"><b>{label}</b>
+  <div className="chips">{value.map(v=><span className="chip" key={v}>{lab(v)}<button type="button" aria-label={`Remove ${lab(v)}`} onClick={()=>onChange(value.filter(x=>x!==v))}>×</button></span>)}
+   <select aria-label={`Add ${label}`} value="" onChange={e=>e.target.value&&onChange([...value,e.target.value])}>
+    <option value="">{value.length?'+ add another':'Any (all)'}</option>
+    {options.filter(o=>!value.includes(o[0])).map(o=><option key={o[0]} value={o[0]}>{o[1]}</option>)}</select></div></div>;
+}
+
+const CATS=['Teachers','Subjects & labs','Classes','Custom'];
+const catOf=r=>r.type==='lab_frequency'?1:(r.type==='max_consecutive'||r.type==='max_days'||r.faculty.length)?0:(r.subjects.length||r.subject_type)?1:r.classes.length?2:3;
+const FL=dict=>({faculty:'Teachers',classes:'Classes',subjects:'Subjects',type:'Type',...dict});
+const TPL=[
+ {id:'t-na',cat:0,title:'Teacher not available',desc:'A teacher cannot teach on certain days or periods.',init:{type:'block'},fields:['faculty','days','periods'],req:['faculty'],labels:{faculty:'Teacher'}},
+ {id:'t-only',cat:0,title:'Teacher only available at…',desc:'A teacher can only teach on the days or periods you pick.',init:{type:'only'},fields:['faculty','days','periods'],req:['faculty'],labels:{faculty:'Teacher'}},
+ {id:'t-off',cat:0,title:'Weekly day off',desc:'Keep one or more whole days free for a teacher.',init:{type:'block'},fields:['faculty','days'],req:['faculty','days'],labels:{faculty:'Teacher'}},
+ {id:'t-max',cat:0,title:'Max periods a day',desc:'Limit how many periods a teacher teaches in one day.',init:{type:'max_per_day',max:4},fields:['faculty','max'],req:['faculty'],labels:{faculty:'Teacher'},unit:'periods a day'},
+ {id:'t-row',cat:0,title:'Max periods in a row',desc:'No long back-to-back teaching. Leave the teacher empty for everyone.',init:{type:'max_consecutive',max:3},fields:['faculty','max'],req:[],labels:{faculty:'Teachers (empty = all)'},unit:'periods in a row'},
+ {id:'t-days',cat:0,title:'Visiting faculty: days a week',desc:'A visiting teacher should come in on only a few days.',init:{type:'max_days',max:3},fields:['faculty','max'],req:['faculty'],labels:{faculty:'Teacher'},unit:'days a week'},
+ {id:'t-grid',cat:0,title:'Availability grid',desc:'Click the periods a teacher is not free, on a weekly grid.',grid:true},
+ {id:'s-no',cat:1,title:'Subject must not be on…',desc:'Keep a subject out of certain days or periods.',init:{type:'block'},fields:['subjects','days','periods'],req:['subjects']},
+ {id:'s-only',cat:1,title:'Subject only on…',desc:'A subject may only be placed on the days or periods you pick.',init:{type:'only'},fields:['subjects','days','periods'],req:['subjects']},
+ {id:'s-labaft',cat:1,title:'Labs in the afternoon only',desc:'Put every lab session after lunch.',init:{type:'only',subject_type:'Laboratory',periods:'afternoon'},fields:['classes','days','periods'],req:['periods']},
+ {id:'s-labmor',cat:1,title:'Labs in the morning only',desc:'Put every lab session before lunch.',init:{type:'only',subject_type:'Laboratory',periods:'morning'},fields:['classes','days','periods'],req:['periods']},
+ {id:'s-last',cat:1,title:'No theory in the last period',desc:'Keep the last period of the day free of theory classes.',init:{type:'block',subject_type:'Theory',periods:'last'},fields:['classes','periods'],req:['periods']},
+ {id:'s-freq',cat:1,title:'Lab sessions per week',desc:'Split a lab into more than one session a week.',freq:true},
+ {id:'c-free',cat:2,title:'Class free on…',desc:'Keep a class free on a day or period (for example a half-day Saturday).',init:{type:'block'},fields:['classes','days','periods'],req:['classes'],labels:{classes:'Class'}},
+ {id:'c-max',cat:2,title:'Max periods a day for a class',desc:'Limit how many periods students have in a day.',init:{type:'max_per_day',max:6},fields:['classes','max'],req:[],labels:{classes:'Classes (empty = all)'},unit:'periods a day'},
+ {id:'x',cat:3,title:'Custom rule',desc:'Combine any teachers, classes, subjects, days and periods.',init:{type:'block'},fields:['faculty','classes','subjects','type','days','periods','max','kind'],req:[]},
+];
+const periodSets=P=>({morning:P.periods.map((p,i)=>p.start<13*60?i+1:0).filter(Boolean),afternoon:P.periods.map((p,i)=>p.start>=13*60?i+1:0).filter(Boolean),first:[1],last:[P.periods.length]});
+const unitOf=r=>r.type==='max_consecutive'||r.type==='max_days'?'teacher':'session';
+const evalRule=(r,P,res)=>{
+ const rows=(res?.sessions||[]).filter(x=>!x.sub).map(x=>[P.assignments.find(a=>a.id===x.assign),x]).filter(([a])=>a);
+ let bad=0;
+ if(r.type==='block'||r.type==='only')rows.forEach(([a,x])=>{if(!matchRule(r,a,P))return;
+  const hit=[...Array(x.length)].map((_,i)=>(!r.days.length||r.days.includes(x.day))&&(!r.periods.length||r.periods.includes(x.start+i+1)));
+  if(r.type==='block'?hit.some(Boolean):!hit.every(Boolean))bad++});
+ else if(r.type==='max_per_day'){const g={},bt={};P.assignments.forEach(a=>{if(a.batch)(bt[a.cls]=bt[a.cls]||new Set()).add(a.batch)});
+  rows.forEach(([a,x])=>{if(!matchRule(r,a,P))return;const keys=r.faculty.length?a.faculty.filter(f=>r.faculty.includes(f)):a.batch?[a.cls+'|'+a.batch]:[...(bt[a.cls]||[''])].map(b=>a.cls+'|'+b);
+   keys.forEach(k=>{const kk=k+'#'+x.day;g[kk]=(g[kk]||0)+x.length})});bad=Object.values(g).filter(n=>n>r.max).length}
+ else if(r.type==='max_consecutive'||r.type==='max_days'){
+  (r.faculty.length?r.faculty:Object.keys(P.faculty)).forEach(f=>{const by={};rows.forEach(([a,x])=>{if(a.faculty.includes(f))for(let q=x.start;q<x.start+x.length;q++)(by[x.day]=by[x.day]||new Set()).add(q)});
+   if(r.type==='max_days'){if(Object.keys(by).length>r.max)bad++;return}
+   Object.values(by).forEach(s=>{let run=0,prev=-9,worst=0;[...s].sort((a,b)=>a-b).forEach(q=>{run=q===prev+1?run+1:1;prev=q;worst=Math.max(worst,run)});if(worst>r.max)bad++})})}
+ else if(r.type==='lab_frequency'){const n={};rows.forEach(([a,x])=>{n[a.id]=(n[a.id]||0)+1});P.assignments.forEach(a=>{if(matchRule(r,a,P)&&n[a.id]&&n[a.id]!==r.sessions)bad++})}
+ return bad;
+};
+const longestBlock=(f,P,rules)=>Math.max(1,...P.assignments.filter(a=>f.length?a.faculty.some(x=>f.includes(x)):true).map(a=>{const c=P.components[a.comp];if(c.type!=='Laboratory')return 1;
+ const fr=[...rules].reverse().find(r=>r.type==='lab_frequency'&&(!r.subjects.length||r.subjects.includes(a.comp)));return Math.ceil(c.periods/(fr?fr.sessions:1))}));
+
+function Builder({P,tpl,start,editing,onSave,onCancel,rules}){
+ const PS=periodSets(P);
+ const [f,setF]=useState(()=>{const i={...blank(),...start,...(editing!=null?{}:tpl.init||{})};if(typeof i.periods==='string')i.periods=PS[i.periods];return i});
+ const up=(k,v)=>setF(x=>({...x,[k]:v}));
+ const flip=(k,v)=>up(k,f[k].includes(v)?f[k].filter(x=>x!==v):[...f[k],v].sort((a,b)=>P.days.includes(a)?P.days.indexOf(a)-P.days.indexOf(b):a-b));
+ const show=k=>(tpl.fields||[]).includes(k);
+ const isMax=['max_per_day','max_consecutive','max_days'].includes(f.type);
+ const L=FL(tpl.labels||{});
+ const facOpts=Object.entries(P.faculty).map(([k,v])=>[k,v.name]);
+ const clsOpts=[...new Set(P.assignments.map(a=>a.cls))].sort().map(c=>[c,c]);
+ const subOpts=Object.entries(P.components).map(([k,v])=>[k,v.display]);
+ const maxOk=f.max!==''&&Number.isInteger(+f.max)&&+f.max>=(f.type==='max_per_day'||f.type==='max_days'?0:1)&&(f.type!=='max_days'||+f.max<=P.days.length);
+ let err='';
+ for(const k of tpl.req||[]){if(!(f[k]||[]).length)err=err||`Choose ${({faculty:'a teacher',classes:'a class',subjects:'a subject',days:'at least one day',periods:'at least one period'})[k]}.`}
+ if(!err&&isMax&&!maxOk)err=f.type==='max_days'?`Enter a number from 0 to ${P.days.length}.`:'Enter a whole number.';
+ if(!err&&!isMax&&!f.days.length&&!f.periods.length)err='Choose at least one day or one period.';
+ let warn='';
+ if(!err&&(f.type==='max_consecutive'||f.type==='max_per_day'&&f.faculty.length)){const lb=longestBlock(f.faculty,P,rules);if(+f.max<lb)warn=`${f.faculty.length?'This teacher has':'Some teacher has'} a lab that runs ${lb} periods in a row, so ${f.max} cannot be kept.`;}
+ if(warn&&f.hard)err=warn+' Choose '+longestBlock(f.faculty,P,rules)+' or more, or switch to Prefer.';
+ const mk=()=>{const r={type:f.type,hard:f.hard,faculty:f.faculty,classes:f.classes,subjects:f.subjects,subject_type:f.subject_type,days:isMax?[]:f.days,periods:isMax?[]:f.periods};if(isMax)r.max=+f.max;if(f.src)r.src=f.src;r.text=describe(r,P);return r};
+ const preview=err?null:mk();
+ const dup=preview&&rules.some((x,i)=>i!==editing&&JSON.stringify([x.type,x.hard,x.faculty,x.classes,x.subjects,x.subject_type,x.days,x.periods,x.max])===JSON.stringify([preview.type,preview.hard,preview.faculty,preview.classes,preview.subjects,preview.subject_type,preview.days,preview.periods,preview.max]));
+ const weekdays=P.days.filter(d=>!/^(sat|sun)/i.test(d));
+ return <div className="panel builder" role="form" aria-label={tpl.title}>
+  <div className="bhead"><h3>{editing!=null?'Edit rule':tpl.title}</h3><button type="button" className="ghost" onClick={onCancel}>Cancel</button></div>
+  <div className="seg" role="group" aria-label="How strict"><button type="button" className={f.hard?'on must':''} aria-pressed={f.hard} onClick={()=>up('hard',true)}>Must<small>never broken</small></button><button type="button" className={!f.hard?'on pref':''} aria-pressed={!f.hard} onClick={()=>up('hard',false)}>Prefer<small>if possible</small></button></div>
+  {show('kind')&&<div className="row"><b>Rule</b><select aria-label="Rule type" value={f.type} onChange={e=>up('type',e.target.value)}>
+   <option value="block">must NOT be on…</option><option value="only">may ONLY be on…</option><option value="max_per_day">at most … periods a day</option><option value="max_consecutive">teacher: at most … periods in a row</option><option value="max_days">teacher: at most … days a week</option></select></div>}
+  <div className="fields">
+   {show('faculty')&&<Multi label={L.faculty} options={facOpts} value={f.faculty} onChange={v=>up('faculty',v)}/>}
+   {show('classes')&&<Multi label={L.classes} options={clsOpts} value={f.classes} onChange={v=>up('classes',v)}/>}
+   {show('subjects')&&<Multi label={L.subjects} options={subOpts} value={f.subjects} onChange={v=>up('subjects',v)}/>}
+   {show('type')&&<div className="field"><b>Type</b><div className="chips"><select aria-label="Type" value={f.subject_type} onChange={e=>up('subject_type',e.target.value)}><option value="">Any</option><option value="Theory">Theory only</option><option value="Laboratory">Labs only</option></select></div></div>}
+  </div>
+  {show('max')&&isMax&&<div className="row"><label>Maximum <input type="number" min="0" max="12" style={{width:80}} value={f.max} onChange={e=>up('max',e.target.value)}/> {tpl.unit||({max_per_day:'periods a day',max_consecutive:'periods in a row',max_days:'days a week'})[f.type]}</label></div>}
+  {show('days')&&!isMax&&<div className="row"><b>Days</b>{P.days.map(d=><Tog key={d} on={f.days.includes(d)} onClick={()=>flip('days',d)}>{d.slice(0,3)}</Tog>)}
+   <button type="button" className="mini" onClick={()=>up('days',weekdays)}>Weekdays</button><button type="button" className="mini" onClick={()=>up('days',[...P.days])}>All</button><button type="button" className="mini" onClick={()=>up('days',[])}>Clear</button><small>none = every day</small></div>}
+  {show('periods')&&!isMax&&<div className="row"><b>Periods</b>{P.periods.map((p,i)=><Tog key={i} on={f.periods.includes(i+1)} onClick={()=>flip('periods',i+1)}>{p.label} <small>{time(p.start)}</small></Tog>)}
+   {[['Morning','morning'],['Afternoon','afternoon'],['First','first'],['Last','last']].map(([n,k])=><button type="button" className="mini" key={k} onClick={()=>up('periods',PS[k])}>{n}</button>)}<button type="button" className="mini" onClick={()=>up('periods',[])}>Clear</button><small>none = every period</small></div>}
+  <div className={'msg '+(err?'warning':dup?'warning':'good')} role="status">{err?err:<>Rule: <b>{preview.text}</b> · applies to {countRule(preview,P)} {unitOf(preview)}{countRule(preview,P)===1?'':'s'}{dup?' · you already have this rule':''}{warn?' · '+warn:''}</>}</div>
+  <div className="row"><button className="primary" disabled={!!err||dup} onClick={()=>onSave(mk())}>{editing!=null?'Save changes':'Add rule'}</button><button type="button" onClick={onCancel}>Cancel</button></div></div>;
+}
+
+function FreqBuilder({P,init,editing,onSave,onCancel}){
+ const [f,setF]=useState(init||{subjects:[],sessions:1});
+ const labOpts=Object.entries(P.components).filter(([,v])=>v.type==='Laboratory').map(([k,v])=>[k,v.display]);
+ const r={type:'lab_frequency',hard:true,faculty:[],classes:[],subjects:f.subjects,subject_type:'Laboratory',days:[],periods:[],sessions:+f.sessions};r.text=describe(r,P);
+ return <div className="panel builder"><div className="bhead"><h3>{editing!=null?'Edit rule':'Lab sessions per week'}</h3><button type="button" className="ghost" onClick={onCancel}>Cancel</button></div>
+  <p>How many separate sessions a lab gets in a week. With <b>1</b>, all periods of a lab form one continuous block. This is always a <b>Must</b>.</p>
+  {!labOpts.length?<div className="msg warning">Your data has no lab subjects.</div>:<>
+  <div className="fields"><Multi label="Labs (empty = all labs)" options={labOpts} value={f.subjects} onChange={v=>setF({...f,subjects:v})}/></div>
+  <div className="row"><label>Sessions a week <select value={f.sessions} onChange={e=>setF({...f,sessions:+e.target.value})}>{[1,2,3].map(n=><option key={n} value={n}>{n===1?'1 (one continuous block)':n}</option>)}</select></label></div>
+  <div className="msg good">Rule: <b>{r.text}</b></div>
+  <div className="row"><button className="primary" onClick={()=>onSave(r)}>{editing!=null?'Save changes':'Add rule'}</button><button type="button" onClick={onCancel}>Cancel</button></div></>}</div>;
+}
+
+function RulesStep({P,rules,setRules,result,stale,regenerate,busy}){
+ const [tab,setTab]=useState(0),[open,setOpen]=useState(null),[sure,setSure]=useState(false),ref=useRef(null);
+ const reveal=()=>setTimeout(()=>ref.current?.scrollIntoView({behavior:'smooth',block:'center'}),50);
+ const hasRes=!!result?.sessions?.length;
+ const stat=rules.map(r=>({n:countRule(r,P),bad:hasRes?evalRule(r,P,result):null}));
+ const nBad=stat.filter((s,i)=>s.bad&&rules[i].hard).length;
+ const save=r=>{const e=open?.edit;setRules(e!=null?rules.map((x,i)=>i===e?r:x):r.type==='lab_frequency'?[...rules.filter(x=>!(x.type==='lab_frequency'&&[...x.subjects].sort().join('|')===[...r.subjects].sort().join('|'))),r]:[...rules,r]);setOpen(null)};
+ const editRule=n=>{const r=rules[n];if(r.type==='lab_frequency')return setOpen({tpl:TPL.find(t=>t.freq),edit:n,start:r});
+  setOpen({tpl:{...TPL.find(t=>t.id==='x'),fields:['faculty','classes','subjects','type',...(['max_per_day','max_consecutive','max_days'].includes(r.type)?['max']:['days','periods']),'kind'],title:'Edit rule'},edit:n,start:r});reveal()};
+ const pick=t=>{if(t.grid){document.getElementById('avail')?.scrollIntoView({behavior:'smooth',block:'start'});return}setOpen({tpl:t});reveal()};
+ return <>
+  <h2>Rules</h2>
+  <p>The timetable never clashes. Rules are your <b>extra</b> wishes on top of your Excel data. <b>Must</b> rules are never broken; <b>Prefer</b> rules are followed when possible. Changing a rule keeps your current timetable until you press Regenerate. You can skip this step.</p>
+  <div className="sumbar">
+   <div className="sumstat"><b>{rules.filter(r=>r.hard).length}</b><span>Must</span></div><div className="sumstat"><b>{rules.filter(r=>!r.hard).length}</b><span>Prefer</span></div>
+   {hasRes?(stale?<div className="pill warn">Timetable was made with different rules</div>:nBad?<div className="pill bad">{nBad} Must rule{nBad===1?'':'s'} not met in the timetable</div>:<div className="pill ok">Timetable follows these rules</div>):<div className="pill">No timetable yet</div>}
+   {stale&&<button type="button" className="primary" disabled={!!busy} onClick={regenerate}>Regenerate with these rules</button>}
+  </div>
+  <div className="tabs" role="tablist">{CATS.map((c,i)=><button key={c} type="button" role="tab" aria-selected={tab===i} className={tab===i?'on':''} onClick={()=>setTab(i)}>{c}</button>)}</div>
+  <div className="tpls" role="tabpanel">{TPL.filter(t=>t.cat===tab).map(t=><button type="button" key={t.id} className={'tpl'+(open?.tpl.id===t.id&&open.edit==null?' on':'')} onClick={()=>pick(t)}><b>{t.title}</b><span>{t.desc}</span></button>)}</div>
+  <div ref={ref}>{open&&(open.tpl.freq?<FreqBuilder key={open.tpl.id+open.edit} P={P} init={open.start&&{subjects:open.start.subjects,sessions:open.start.sessions}} editing={open.edit} onSave={save} onCancel={()=>setOpen(null)}/>
+   :<Builder key={open.tpl.id+'-'+open.edit} P={P} tpl={open.tpl} start={open.start} editing={open.edit} rules={rules} onSave={save} onCancel={()=>setOpen(null)}/>)}</div>
+  <div id="avail"><AvailGrid P={P} rules={rules} setRules={setRules}/></div>
+  <div className="panel"><div className="bhead"><h3>Your rules ({rules.length})</h3>{rules.length>1&&<button type="button" className={sure?'danger':'ghost'} onClick={()=>{if(!sure){setSure(true);setTimeout(()=>setSure(false),3500);return}setRules([]);setSure(false)}}>{sure?'Click again to remove all':'Remove all'}</button>}</div>
+   {!rules.length&&<p>No rules yet. Pick one of the rule types above. Until then the timetable follows only your Excel data.</p>}
+   {CATS.map((c,ci)=>{const items=rules.map((r,n)=>[r,n]).filter(([r])=>catOf(r)===ci);return items.length>0&&<div key={c}><div className="cathead">{c}</div>
+    {items.map(([r,n])=>{const s=stat[n],unit=unitOf(r),bad=s.bad;return <div className="rule" key={n+r.text}>
+     <div><b className={'tag '+(r.hard?'must':'pref')}>{r.hard?'Must':'Prefer'}</b> {r.text||describe(r,P)}<br/>
+      <small>{s.n?`applies to ${s.n} ${r.type==='lab_frequency'?'lab group':unit}${s.n===1?'':'s'}`:'⚠ matches no sessions, so it changes nothing'}{r.src==='grid'?' · from the availability grid':''}</small>
+      {hasRes&&s.n>0&&<span className={'pill sm '+(bad?(r.hard?'bad':'warn'):'ok')}>{bad?`${r.hard?'Not met':'Not fully followed'}: ${bad} place${bad===1?'':'s'}`:'✔ Met in current timetable'}</span>}</div>
+     <div className="row">{r.type!=='lab_frequency'&&<button type="button" onClick={()=>setRules(rules.map((x,i)=>i===n?{...x,hard:!x.hard}:x))}>{r.hard?'Make it Prefer':'Make it Must'}</button>}
+      <button type="button" onClick={()=>editRule(n)}>Edit</button>
+      <button type="button" onClick={()=>setRules([...rules.slice(0,n+1),{...r},...rules.slice(n+1)])} aria-label="Duplicate rule">Copy</button>
+      <button type="button" onClick={()=>setRules(rules.filter((_,i)=>i!==n))}>Remove</button></div></div>})}</div>})}
+  </div></>;
+}
+
+function AvailGrid({P,rules,setRules}){
+ const people=Object.entries(P.faculty).filter(([,v])=>v.active);
+ const [t,setT]=useState(people[0]?.[0]||''),[blk,setBlk]=useState({});
+ const gridKey=JSON.stringify(rules.filter(r=>r.src==='grid'&&r.faculty[0]===t).map(r=>[r.days,r.periods]));
+ useEffect(()=>{const b={};rules.filter(r=>r.src==='grid'&&r.faculty[0]===t).forEach(r=>r.days.forEach(d=>r.periods.forEach(q=>{b[d+'|'+q]=true})));setBlk(b)},[t,gridKey]);
+ if(!people.length)return null;
+ const cur=P.faculty[t]||P.faculty[people[0][0]];
+ const savedRules=()=>{const per={},groups={};
+  P.days.forEach(d=>{per[d]=P.periods.map((_,i)=>i+1).filter(q=>blk[d+'|'+q]);if(per[d].length)(groups[per[d].join(',')]=groups[per[d].join(',')]||[]).push(d)});
+  return Object.entries(groups).map(([k,days])=>{const r=norm({type:'block',hard:true,faculty:[t],days,periods:k.split(',').map(Number),src:'grid'});r.text=describe(r,P);return r})};
+ const saveGrid=()=>setRules([...rules.filter(r=>!(r.src==='grid'&&r.faculty[0]===t)),...savedRules()]);
+ const count=Object.values(blk).filter(Boolean).length;
+ return <div className="panel"><h3>Teacher availability grid</h3>
+  <p>Pick a teacher and click the periods when they are <b>not</b> available. Greyed cells are already blocked by the Availability column in your Excel file.</p>
+  <div className="row"><label>Teacher <select value={t} onChange={e=>setT(e.target.value)}>{people.map(([k,v])=><option key={k} value={k}>{v.name}</option>)}</select></label></div>
+  <div className="scroll"><table className="mgrid"><thead><tr><th/>{P.periods.map((p,i)=><th key={i}>{p.label}<br/><small>{time(p.start)}</small></th>)}</tr></thead>
+   <tbody>{P.days.map(d=><tr key={d}><th>{d.slice(0,3)}</th>{P.periods.map((p,i)=>{const free=freeAt(cur,d,p),on=!!blk[d+'|'+(i+1)];
+    return <td key={i}>{free?<button type="button" className={'gcell'+(on?' blocked':'')} aria-pressed={on} aria-label={`${d} ${p.label}: ${on?'not available':'available'}`} onClick={()=>setBlk({...blk,[d+'|'+(i+1)]:!on})}>{on?'✕':''}</button>
+     :<span className="gcell off" title="Not available (Excel)">–</span>}</td>})}</tr>)}</tbody></table></div>
+  <div className="row"><button className="primary" onClick={saveGrid}>Save {count} blocked period{count===1?'':'s'} for {cur.name}</button><button type="button" onClick={()=>setBlk({})}>Clear grid</button></div></div>;
+}
+
+
+const Ic=({n})=>{const d={cal:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',moon:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',ok:'<path d="M5 12.5l4.5 4.5L19 7.5"/>'}[n];return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{__html:d}}/>};
+const ABOUT={version:'1.0',contact:''};
+function About({back}){
+ return <div className="stage">
+  <div className="about-hero"><h2>About the Academic Timetable Management System</h2>
+   <p>A planning tool for academic offices. It turns your staff, course and room details from one Excel file into a complete timetable for every class, teacher and room, with no clashes.</p></div>
+  <section className="card" style={{marginTop:16}}>
+   <div className="about-sec"><h3>What it does</h3><div>
+    <p>Preparing a timetable by hand means balancing teachers, rooms, labs and class hours at the same time. This system does that work for you and checks the result before you see it.</p>
+    <ul><li>Builds timetables for all classes, with lab batches running in parallel.</li><li>Never puts a teacher, class or room in two places at once.</li><li>Respects teacher availability, daily limits and your own scheduling rules.</li><li>Shows the result by class, by faculty or by room, in the college master timetable layout.</li></ul></div></div>
+   <div className="about-sec"><h3>How it works</h3><div><ol className="about-steps" style={{margin:0}}>
+    <li><div><b>Upload</b>Fill the Excel template (Setup, Teachers, Courses) and upload it.</div></li>
+    <li><div><b>Check data</b>Review the counts and any errors, with the exact sheet and row.</div></li>
+    <li><div><b>Set rules</b>Add optional rules with simple dropdowns, or mark teacher availability on a weekly grid.</div></li>
+    <li><div><b>Generate</b>Choose a time limit and generate. A valid timetable is found first, then improved.</div></li>
+    <li><div><b>Review and share</b>Open any class, teacher or room view, then download as PDF, PNG or Excel.</div></li></ol></div></div>
+   <div className="about-sec"><h3>Rules it understands</h3><div><ul>
+    <li>Teacher not available, or available only at set days and periods</li><li>Maximum periods a day, and maximum periods in a row</li><li>Visiting faculty limited to a few days a week</li><li>Labs in the morning or afternoon, and lab sessions per week</li><li>Classes kept free on chosen days or periods</li></ul>
+    <p style={{marginBottom:0}}>Each rule is either <b>Must</b> (always kept) or <b>Prefer</b> (kept when possible).</p></div></div>
+   <div className="about-sec"><h3>Reliability</h3><div>
+    <p>Every timetable passes an independent check for class, teacher and room double-booking and teacher availability. If a clash is found, the affected sessions are placed again automatically. When real rooms or teachers are not enough, the result states exactly what to add.</p></div></div>
+   <div className="about-sec"><h3>Data and privacy</h3><div>
+    <p>The system runs on the college's own computer or server. It needs no outside AI service or account. Your project is saved in this browser, and you can also save it as a file to reopen later.</p></div></div>
+   <div className="about-sec"><h3>System information</h3><div><table className="sysinfo"><tbody>
+    <tr><td>Version</td><td>{ABOUT.version}</td></tr><tr><td>Prepared for</td><td>K.S. Institute of Technology</td></tr>
+    <tr><td>Input</td><td>Excel workbook (.xlsx)</td></tr><tr><td>Output</td><td>On-screen timetable, PDF, PNG, Excel</td></tr>
+    <tr><td>Scheduling engine</td><td>Google OR-Tools CP-SAT constraint solver</td></tr>
+    {ABOUT.contact&&<tr><td>Support</td><td>{ABOUT.contact}</td></tr>}</tbody></table></div></div>
+   <div className="row"><button className="primary" onClick={back}>Back to the timetable</button></div>
+  </section></div>}
+
+function App(){
+ const [S,set]=useState(load),[step,setStep]=useState(()=>load().result?.sessions?.length?4:0);
+ const go=n=>{setStep(n);try{window.scrollTo({top:0,behavior:'smooth'})}catch{}};
+ const [busy,setBusy]=useState(''),[busyOpt,setBusyOpt]=useState(null),[fail,setFail]=useState(''),[over,setOver]=useState(false);
+ const [toasts,setToasts]=useState([]),[sure,setSure]=useState(false),abortRef=useRef(null);
+ const toast=(msg,kind='ok')=>{const id=Math.random();setToasts(t=>[...t,{id,msg,kind}]);setTimeout(()=>setToasts(t=>t.filter(x=>x.id!==id)),3700)};
+ const [secs,setSecs]=useState(()=>{try{return Math.min(300,Math.max(10,+localStorage.getItem('secs')||60))}catch{return 60}}),[one,setOne]=useState(true),[seed,setSeed]=useState(1);
+ const [fileName,setFileName]=useState('');
+ const [theme,setTheme]=useState(()=>document.documentElement.getAttribute('data-theme')||'light');
+ const chooseTheme=t=>{document.documentElement.setAttribute('data-theme',t);try{localStorage.setItem('theme',t)}catch{}setTheme(t)};
+ const [view,setView]=useState('app');const goView=v=>{setView(v);try{window.scrollTo({top:0})}catch{}};
+ const [started,setStarted]=useState(()=>{try{return sessionStorage.getItem('started')==='1'}catch{return false}});
+ const start=()=>{try{sessionStorage.setItem('started','1')}catch{}setStarted(true)};
+ useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}},[S]);
+ const P=S.problem,rules=S.rules||[],errors=S.issues.filter(i=>i.severity==='error').length,ready=!!P&&!errors,done=S.result?.sessions?.length>0;
+ const setRules=r=>set(s=>({...s,rules:r}));
+ const sig=JSON.stringify(rules.map(r=>[r.type,r.hard,r.faculty,r.classes,r.subjects,r.subject_type,r.days,r.periods,r.max,r.sessions]));
+ const stale=done&&S.result.rules_sig!==undefined&&S.result.rules_sig!==sig;
+ const run=async(label,fn,opt)=>{setBusy(label);setBusyOpt(opt||null);setFail('');try{await fn()}catch(e){if(e.name==='AbortError')toast('Cancelled','err');else setFail(e.message==='Failed to fetch'?'Cannot reach the server. Check that it is still running (uvicorn app:app --port 8000).':e.message)}setBusy('');setBusyOpt(null)};
+ const upload=f=>f&&!busy&&(!/\.xlsx$/i.test(f.name)?setFail('Please choose an .xlsx Excel file (not .xls or .csv).'):run('Reading your file',async()=>{
+  setFileName(f.name);const form=new FormData();form.append('file',f);const d=await(await post('/api/parse',form)).json();
+  const keep=d.problem?rules.filter(r=>ruleOk(r,d.problem)):[],lost=rules.length-keep.length;
+  set({...empty,...d,rules:keep,meta:{...(S.meta||{}),codes:{},teacher:{}},assumptions:[...(d.assumptions||[]),...(lost?[`${lost} earlier rule(s) were removed because they mention teachers, classes or subjects that are not in this file`]:[])]});
+  {const bad=!d.problem||d.issues.some(i=>i.severity==='error');toast(bad?'The file has problems to fix':'File read successfully',bad?'err':'ok')};go(d.problem?1:0)}));
+ const setMeta=m=>set(s=>({...s,meta:{...(s.meta||{}),...m}}));
+ const repair=(quiet)=>run('Checking for clashes and fixing them',async()=>{
+  const r=await(await post('/api/repair',{problem:withExtra(P,S.result),sessions:S.result.sessions,rules})).json();
+  set(s=>({...s,result:{...s.result,...r}}));if(!quiet)toast(r.clashes?.length?'Some clashes remain':'Checked: no clashes')});
+ const generate=()=>run('Building your timetable',async()=>{
+  setDiag(null);const ac=new AbortController();abortRef.current=ac;
+  const result=await(await post('/api/generate',{problem:P,seconds:secs,seed,one_per_day:one,rules},ac.signal)).json();setSeed(seed+1);
+  if(result.sessions.length){result.rules_sig=sig;set(s=>({...s,result}));go(4);if(result.clashes?.length)setTimeout(()=>document.getElementById('recheck')?.click(),300);toast(result.unplaced?.length?'Timetable ready, with some periods unplaced':result.fixes?.length?'Clash-free timetable ready. See what to add':'Timetable ready')}
+  else if(done)setFail(result.reason||'No new timetable found. Your current one is kept.');
+  else set(s=>({...s,result}))},{secs,cancel:()=>abortRef.current?.abort()});
+ const open=async f=>{if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.issues))throw 0;set({...empty,...d,rules:(d.rules||[]).map(norm)});go(d.result?.sessions?.length?4:d.problem?1:0);setFail('');toast('Project opened')}catch{setFail('That is not a saved project file.')}};
+ const [diag,setDiag]=useState(null);
+ const why=()=>run('Checking what is blocking the timetable',async()=>{setDiag(await(await post('/api/diagnose',{problem:P,one_per_day:one,rules,seconds:10})).json())},{secs:50});
+ const setMin=v=>set(s=>({...s,problem:{...s.problem,min_per_day:v},result:null}));
+ const can=[true,!!P,ready,ready,done];
+ if(!started)return(
+  <div className="welcome-screen">
+   <div className="w-main">
+    <div className="w-copy">
+     <img src="/static/ksit-logo.webp" className="welcome-logo" alt="KSIT logo"/>
+     <p className="w-kicker">K.S. Institute of Technology</p>
+     <h1>Academic Timetable Management System</h1>
+     <h2>Clash-free schedules for every class, teacher and room.</h2>
+     <p className="lead">Upload one Excel file, set your scheduling rules, and get a complete timetable that has already been checked for clashes.</p>
+     <div className="w-cta"><button className="primary" autoFocus onClick={start}>Get started</button><button className="ghostw" onClick={()=>{start();setView('about')}}>About the system</button></div>
+     <ul className="w-points"><li><Ic n="ok"/>Teachers and rooms never double-booked</li><li><Ic n="ok"/>Lab batches planned in parallel</li><li><Ic n="ok"/>Export to PDF, PNG and Excel</li></ul>
+    </div>
+    <div className="w-board" aria-hidden="true"><header><span>Class 5A · Week view</span><span>No clashes</span></header>
+     <div className="w-grid"><i/>{['Mon','Tue','Wed','Thu','Fri','Sat'].map(d=><i key={d} style={{justifyContent:'center'}}>{d}</i>)}
+      {[0,1,2,3,4].map(r=><React.Fragment key={r}><i>P{r+1}</i>{[0,1,2,3,4,5].map(c=>{const k=(r*7+c*3)%4;return <u key={c} className={'abcd'[k]} style={{'--d':((r*6+c*11)%17)*.35+'s'}}/>})}</React.Fragment>)}</div>
+     <small>A sample week being filled in</small></div>
+   </div>
+   <footer className="welcome-footer">© K.S. Institute of Technology | Academic Timetable System</footer>
+  </div>);
+ const issueList=S.issues.map((i,n)=><div key={n} className={'msg '+i.severity}><b>{i.sheet}{i.row?`, row ${i.row}`:''}</b>: {i.message}</div>);
+ return <>
+<header className="appbar noprint"><div className="appbar-in">
+  <div className="brand"><img src="/static/ksit-logo.webp" className="brand-logo" alt="KSIT logo" /><div><h1>K.S. Institute of Technology</h1><p>Academic Timetable Management System</p></div></div>
+  <nav className="nav" aria-label="Main"><button type="button" aria-current={view==='app'?'page':undefined} onClick={()=>goView('app')}><Ic n="cal"/><span>Timetable</span></button><button type="button" aria-current={view==='about'?'page':undefined} onClick={()=>goView('about')}><Ic n="info"/><span>About</span></button></nav>
+  <div className="mode" role="group" aria-label="Theme"><button type="button" aria-pressed={theme==='light'} aria-label="Light mode" onClick={()=>chooseTheme('light')}><Ic n="sun"/></button><button type="button" aria-pressed={theme==='dark'} aria-label="Dark mode" onClick={()=>chooseTheme('dark')}><Ic n="moon"/></button></div>
+</div></header>
+<main>
+{view==='about'?<About back={()=>goView('app')}/>:<>
+<div className="progress-steps" role="navigation" aria-label="Steps" style={{'--p':step}}>
+  {STEPS.map((name,i)=>(
+    <button key={name} className={`progress-step ${step===i?'active':i<step?'completed':''}`} aria-current={step===i?'step':undefined} disabled={!can[i]||!!busy} onClick={()=>go(i)}>
+      <span className="step-circle">{i<step?'✓':i+1}</span><span className="step-label">{name}</span>
+    </button>))}
+</div>
+  {busy&&<Busy label={busy} opt={busyOpt}/>}
+  {fail&&<div className="msg error" role="alert">{fail} <button type="button" className="tog" onClick={()=>setFail('')}>Dismiss</button></div>}
+  <section className="card"><div className="stage" key={step}>
+  {step===0&&<>
+   <h2>Upload your Excel file</h2>
+   <p>Fill the 3 sheets of the template (Setup, Teachers, Courses). Rules are added later in the app.</p>
+   <label className={'drop'+(over?' over':'')} onDragOver={e=>{e.preventDefault();setOver(true)}} onDragLeave={()=>setOver(false)} onDrop={e=>{e.preventDefault();setOver(false);upload(e.dataTransfer.files[0])}}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><b>Drop your filled template here</b><span>or click to choose an .xlsx file</span>
+    <input type="file" accept=".xlsx" hidden onChange={e=>{upload(e.target.files[0]);e.target.value=''}}/></label>
+   <div className="row">
+    <a className="btn" href="/api/template">Download template</a>
+    <label className="btn">Open saved project<input type="file" accept=".json" hidden onChange={e=>{open(e.target.files[0]);e.target.value=''}}/></label>
+    <button className={sure?'danger':''} onClick={()=>{if(!sure){setSure(true);setTimeout(()=>setSure(false),3500);return}set(empty);go(0);setFail('');setFileName('');setSure(false);toast('Project cleared')}}>{sure?'Click again to confirm':'Clear project'}</button>
+    <a href="/api/template?kind=detailed" style={{fontSize:13}}>Advanced template (every detail)</a>
+   </div>
+   {!P&&issueList}</>}
+  {step===1&&P&&<>
+   <h2>Check your data</h2>
+   {fileName&&<p>File: <b>{fileName}</b></p>}
+   <div className="stats">{[['Working days',P.days.length],['Periods a day',P.periods.length],['Teachers',Object.keys(P.faculty).length],['Subjects',Object.keys(P.components).length],['Classes',new Set(P.assignments.map(a=>a.cls)).size],['Sessions to place',P.assignments.length]].map(([k,v])=><div className="stat" key={k}><b><Count to={v}/></b><span>{k}</span></div>)}</div>
+   <div className={'msg '+(errors?'error':'good')} role="status">{errors?`Fix ${errors} error(s) in your Excel file, then upload it again.`:'Your data is ready.'}</div>
+   {issueList}
+   {S.assumptions?.length>0&&<div className="msg warning"><b>What the app worked out for you</b><ul>{S.assumptions.map((a,n)=><li key={n}>{a}</li>)}</ul></div>}
+   <div className="row"><button className="primary" disabled={!ready} onClick={()=>go(2)}>Continue to rules</button><button onClick={()=>go(0)}>Upload another file</button></div></>}
+  {step===2&&P&&<>
+   <RulesStep P={P} rules={rules} setRules={setRules} result={S.result} stale={stale} regenerate={generate} busy={busy}/>
+   <div className="row"><button className="primary" disabled={!ready} onClick={()=>go(3)}>Continue to generate</button></div></>}
+  {step===3&&P&&<>
+   <h2>Generate</h2>
+   <div className={'msg '+(rules.length?'good':'warning')}>{rules.length?`${rules.length} rule(s) will be used: ${rules.filter(r=>r.hard).length} must, ${rules.filter(r=>!r.hard).length} prefer.`:'No extra rules. Only your Excel data is used.'} <button type="button" onClick={()=>go(2)}>Edit rules</button>{stale&&<> · <b>Your current timetable was made with different rules.</b></>}</div>
+   <label>Time limit: <b>{secs}s</b><br/><input type="range" min="10" max="300" step="10" value={secs} onChange={e=>{setSecs(+e.target.value);try{localStorage.setItem('secs',e.target.value)}catch{}}}/></label>
+   <p className="hint">A valid timetable is found first, then the remaining time is used to improve it (labs early, fewer gaps). 30-60 s is enough for one or two classes; use more for a whole department.</p>
+   <div className="row"><label><input type="checkbox" checked={one} onChange={e=>setOne(e.target.checked)}/> Each lab at most once a day <span style={{opacity:.7}}>(theory subjects are always once a day)</span></label></div>
+   <div className="row"><label>Minimum periods every class has each day <input type="number" min="0" max={P.periods.length} style={{width:80}} value={P.min_per_day??4} onChange={e=>setMin(Math.max(0,Math.min(P.periods.length,+e.target.value||0)))}/></label><small>0 = no minimum</small></div>
+   <button className="primary" disabled={!ready||!!busy} onClick={generate}>Generate timetable</button>
+   {S.result&&!done&&<><div className="msg error">{S.result.reason}</div>{S.result.diagnose&&<div className="row"><button type="button" disabled={!!busy} onClick={why}>Find out why</button></div>}</>}
+   {diag&&<div className="msg warning"><b>What would make a timetable possible</b><ul>{diag.tests.map((t,n)=><li key={n}>{t.result==='yes'?'✔ ':'✘ '}{t.label}{t.result==='yes'?'. This works. '+t.advice:'. Not enough on its own.'}</li>)}</ul>{diag.notes.map((x,n)=><p key={n}>{x}</p>)}{!diag.tests.some(t=>t.result==='yes')&&<p>None of these alone is enough. Reduce lab or teaching load, or add rooms and teachers.</p>}</div>}</>}
+  {step===4&&done&&stale&&<div className="msg warning noprint" role="status"><b>Your rules changed after this timetable was made.</b> It is kept as it is. <button type="button" className="primary" disabled={!!busy} onClick={generate}>Regenerate with new rules</button> <button type="button" onClick={()=>go(2)}>Review rules</button></div>}
+  {step===4&&done&&<Timetable P={withExtra(P,S.result)} result={S.result} meta={S.meta||{}} setMeta={setMeta} notify={toast} busy={!!busy} again={generate} repair={()=>repair(false)}
+    excel={()=>run('Preparing Excel file',async()=>{save(await(await post('/api/export',{problem:withExtra(P,S.result),sessions:S.result.sessions})).blob(),'timetable.xlsx');toast('Excel file downloaded')})}
+    keep={()=>{save(new Blob([JSON.stringify(S)],{type:'application/json'}),'timetable-project.json');toast('Project saved to your downloads')}}/>}
+  </div></section>
+  </>}<div className="toasts" role="status" aria-live="polite">{toasts.map(t=><div key={t.id} className={'toast'+(t.kind==='err'?' err':'')}>{t.msg}</div>)}</div></main>
+<footer className="appfoot noprint"><div className="appfoot-in"><span><b>K.S. Institute of Technology</b> · Academic Timetable Management System · v{ABOUT.version}</span><span>© K.S. Institute of Technology. <button type="button" onClick={()=>goView('about')}>About this system</button></span></div></footer></>
+}
+
+/* ---------- Timetable sheet: same layout as the college master timetable ---------- */
+const DAY_SHORT={Mon:'MON',Tue:'TUE',Wed:'WED',Thu:'THURS',Fri:'FRI',Sat:'SAT',Sun:'SUN'};
+const dayName=d=>DAY_SHORT[d.slice(0,3)]||d.toUpperCase();
+const ampm=m=>`${Math.floor(m/60)%12||12}:${String(m%60).padStart(2,'0')} ${m<720?'AM':'PM'}`;
+const ordinal=n=>{const s=['th','st','nd','rd'],v=n%100;return n+(s[(v-20)%10]||s[v]||s[0])};
+const classInfo=c=>{const m=/^(\d+)\s*(.*)$/.exec(c);return m?{sem:+m[1],sec:m[2]}:{sem:null,sec:c}};
+const baseKey=(P,comp)=>P.components[comp].type==='Laboratory'&&comp.endsWith(' Lab')&&P.components[comp.slice(0,-4)]?comp.slice(0,-4):comp;
+const defYear=()=>{const d=new Date(),y=d.getFullYear(),s=d.getMonth()>=5?y:y-1;return `${s}-${String(s+1).slice(2)}`};
+const DEF_DEPT='DEPARTMENT OF ARTIFICIAL INTELLIGENCE AND MACHINE LEARNING';
+const breakName=(a,b)=>b-a>=30?'LUNCH BREAK':'TEA BREAK';
+const dot=m=>ampm(m).replace(':','.');
+
+const withExtra=(P,r)=>r&&r.extra_options&&Object.keys(r.extra_options).length?{...P,options:{...P.options,...r.extra_options}}:P;
+// Shrinks the text of any timetable cell that does not fit inside its own block (width or the 50px row height).
+// Layout is unchanged: cells that already fit keep the normal font size.
+function fitCells(root){
+ root.querySelectorAll('td.cell').forEach(td=>{
+  const items=[...td.querySelectorAll('.txt')];if(!items.length)return;
+  const set=v=>items.forEach(t=>{t.style.fontSize=v})
+  set('');
+  const cs=getComputedStyle(td),base=parseFloat(getComputedStyle(items[0]).fontSize)||14,
+   maxH=50-(parseFloat(cs.paddingTop)||0)-(parseFloat(cs.paddingBottom)||0);
+  const bad=()=>items.some(t=>t.scrollWidth>t.clientWidth+1)||[...td.children].reduce((h,c)=>h+c.offsetHeight,0)>maxH+1;
+  let f=base;while(f>6&&bad()){f-=.25;set(f+'px')}
+ })
+}
+function Sheet({P,all,mode,cur,meta}){
+ const box=useRef(null);
+ useLayoutEffect(()=>{if(box.current)fitCells(box.current)});
+ const keys=s=>mode==='Class'?[s.a.cls]:mode==='Faculty'?(s.sub?[]:s.a.faculty):P.options[s.option].rooms;
+ const mine=all.filter(s=>keys(s).includes(cur));
+ const per=P.periods,n=per.length;
+ const gap=q=>q>0&&per[q].start>per[q-1].end;
+ const codeOf=comp=>(((meta.codes||{})[baseKey(P,comp)]??P.components[comp].code??P.components[baseKey(P,comp)]?.code)||'').trim();
+ const clsSet=[...new Set(mine.map(s=>s.a.cls))].sort();
+ // class room: the room used most often by this class's non-lab sessions
+ const homeOf=cls=>{const ov=((meta.room||{})[cls]||'').trim();if(ov)return ov;const t={};all.filter(s=>s.a.cls===cls&&P.components[s.a.comp].type!=='Laboratory').forEach(s=>{const r=P.options[s.option].rooms.join(' + ');t[r]=(t[r]||0)+1});return Object.entries(t).sort((a,b)=>b[1]-a[1])[0]?.[0]||''};
+ const home=mode==='Class'?homeOf(cur):'';
+ const ci=classInfo(mode==='Class'?cur:clsSet[0]||'');
+ const term=meta.term||(ci.sem?(ci.sem%2?'ODD':'EVEN'):'ODD');
+ const year=(meta.year||'').trim()||defYear(),dept=(meta.dept||'').trim()||DEF_DEPT;
+ const title=mode==='Class'&&ci.sem?`${ordinal(ci.sem)} SEMESTER MASTER TIME TABLE FOR THE YEAR ${year} (${term} SEMESTER)`
+  :`${mode.toUpperCase()} TIME TABLE FOR THE YEAR ${year} (${term} SEMESTER)`;
+ const name=mode==='Faculty'?P.faculty[cur].name:cur;
+ // column layout: label | periods with a break column wherever the day has a gap
+ const cols=[];per.forEach((p,q)=>{if(gap(q))cols.push({b:true,a:per[q-1].end,z:p.start});cols.push({q})});
+ const firstBrk=cols.findIndex(c=>c.b),leftSpan=1+(firstBrk>=0?firstBrk:Math.ceil(cols.length/2)),rightSpan=1+cols.length-leftSpan;
+ const lineOf=s=>{
+  const c=P.components[s.a.comp],code=codeOf(s.a.comp),cd=code?`(${code})`:'',b=s.a.batch?s.a.batch.split('-').pop():'',rooms=P.options[s.option].rooms.join(' + '),D=c.display.toUpperCase();
+  if(c.type==='Laboratory'){const tail=[mode==='Class'?'':s.a.cls,b].filter(Boolean).join(' ');return{main:(D+cd+(tail?(cd?'':' ')+tail:'')+' '+(mode==='Room'?'':rooms)).trim(),sub:''}}
+  const extra=mode==='Class'?(rooms!==home?rooms:''):mode==='Faculty'?s.a.cls+' '+rooms:s.a.cls;
+  return{main:D,sub:[cd,extra].filter(Boolean).join(' ')};
+ };
+ const slot=(d,q)=>mine.filter(s=>s.day===d&&s.start<=q&&q<s.start+s.length);
+ const key=l=>l.map(s=>s.assign+'@'+s.start).sort().join('|');
+ const spans=(d,q)=>mine.some(s=>s.day===d&&s.start<q&&q<s.start+s.length);   // a session runs across the break before period q
+ const rowFor=(d,di)=>{
+  const out=[];let q=0;
+  while(q<n){
+   if(gap(q)){
+    if(spans(d,q))out.push(<td key={'b'+q} className="cell"/>);
+    else if(di===0||spans(P.days[di-1],q)){let run=1;while(di+run<P.days.length&&!spans(P.days[di+run],q))run++;
+     out.push(<td key={'b'+q} className={'brk'+(run<2?' r1':run<3?' r2':'')} rowSpan={run}><span className="v">{breakName(per[q-1].end,per[q].start)}</span></td>)}
+   }
+   const here=slot(d,q),k=key(here);let e=q,cross=0;
+   while(k&&e+1<n&&(!gap(e+1)||spans(d,e+1))&&key(slot(d,e+1))===k){e++;if(gap(e))cross++}
+   const wide=e>q;
+   out.push(<td key={q} className="cell" colSpan={e-q+1+cross}>{here.map(s=>{const l=lineOf(s);const t=<div className="txt">{l.main}{l.sub&&<><br/>{l.sub}</>}</div>;
+    return wide?<div className="span" key={s.assign+s.start}><i className="ah L"/><i className="bar"/>{t}<i className="bar"/><i className="ah R"/></div>:<div className="ln" key={s.assign+s.start}>{t}</div>})}</td>);
+   q=e+1;
+  }
+  return out;
+ };
+ // subject / faculty table
+ const rows=[];const seen=new Set();
+ const mineA=mode==='Class'?P.assignments.filter(a=>a.cls===cur):mode==='Faculty'?P.assignments.filter(a=>a.faculty.includes(cur)):[...new Set(mine.map(s=>s.a))];
+ Object.keys(P.components).forEach(comp=>{
+  const as=mineA.filter(a=>a.comp===comp);if(!as.length)return;
+  const fac=[...new Set(as.flatMap(a=>a.faculty))].map(f=>P.faculty[f].name);
+  const third=mode==='Class'?fac.join(', '):mode==='Faculty'?[...new Set(as.map(a=>a.cls))].sort().join(', '):[...new Set(as.map(a=>a.cls+' - '+a.faculty.map(f=>P.faculty[f].name).join(', ')))].join('; ');
+  rows.push([codeOf(comp),P.components[comp].name,third]);
+ });
+ const third=mode==='Class'?'Faculty Name':mode==='Faculty'?'Class':'Class - Faculty';
+ const perWeek=mine.reduce((t,s)=>t+s.length,0);
+ return <div className="sheet" ref={box}>
+  <div className="sh-head"><img className="sh-logo" src="/static/ksit-logo.webp" alt=""/>
+   <div className="sh-titles"><div className="t1">K.S. INSTITUTE OF TECHNOLOGY, BENGALURU-109</div><div className="t2">{dept.toUpperCase()}</div><div className="t3">{title}</div></div></div>
+  <table>
+   <colgroup><col style={{width:84}}/>{cols.map((c,i)=><col key={i} style={c.b?{width:78}:{}}/>)}</colgroup>
+   <tbody>
+    <tr><td colSpan={leftSpan} className="l">W.E.F:{(meta.wef||'').trim()}</td><td colSpan={rightSpan} className="l">{mode==='Class'?`CLASS TEACHER:${String((meta.teacher||{})[cur]??(P.class_teachers||{})[cur]??'').trim()}`:`${mode.toUpperCase()}:${name}`}</td></tr>
+    <tr><td colSpan={leftSpan} className="l">{mode==='Class'?`SEC: '${ci.sec}'`:`PERIODS A WEEK: ${perWeek}`}</td><td colSpan={rightSpan} className="l">{mode==='Class'?`CLASS ROOM:${home}`:`CLASSES: ${clsSet.join(', ')}`}</td></tr>
+    <tr><th className="hd l">PERIOD</th>{cols.map((c,i)=>c.b?<th key={i}/>:<th key={i} className="hd">{c.q+1}</th>)}</tr>
+    <tr><th className="tm l" style={{textAlign:'left'}}>TIME<br/><span className="dy">DAY</span></th>{cols.map((c,i)=>c.b?<th key={i} className="brk-t">{dot(c.a)}-<br/>{dot(c.z)}</th>:<th key={i} className="tm">{ampm(per[c.q].start)}-<br/>{ampm(per[c.q].end)}</th>)}</tr>
+    {P.days.map((d,di)=><tr key={d}><th className="dy">{dayName(d)}</th>{rowFor(d,di)}</tr>)}
+   </tbody></table>
+  <table className="sh-sub"><colgroup><col style={{width:'18%'}}/><col style={{width:'45%'}}/><col/></colgroup>
+   <thead><tr><th>Subject Code</th><th>Subject Name</th><th>{third}</th></tr></thead>
+   <tbody>{rows.map((r,i)=><tr key={i}><td className="c">{String(r[0]).split("/").map((x,k,arr)=><span key={k} style={{display:"block"}}>{x+(k<arr.length-1?"/":"")}</span>)}</td><td>{r[1]}</td><td className="f">{r[2]}</td></tr>)}</tbody></table>
+ </div>;
+}
+
+const waitReady=async root=>{await Promise.all([...root.querySelectorAll('img')].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r})));try{await document.fonts.ready}catch{}};
+const snap=el=>html2canvas(el,{scale:2,backgroundColor:'#ffffff',useCORS:true,logging:false});
+const makePdf=canvases=>{const {jsPDF}=window.jspdf,pdf=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'}),W=297,H=210,m=8;
+ canvases.forEach((cv,i)=>{if(i)pdf.addPage();const r=Math.min((W-2*m)/cv.width,(H-2*m)/cv.height),w=cv.width*r,h=cv.height*r;pdf.addImage(cv.toDataURL('image/png'),'PNG',(W-w)/2,m,w,h,undefined,'FAST')});return pdf};
+const fileSafe=t=>String(t).replace(/[^A-Za-z0-9._ -]+/g,'').trim().replace(/\s+/g,'-')||'timetable';
+
+function Details({P,meta,setMeta,clsList}){
+ const codes=meta.codes||{},bases=[...new Set(Object.keys(P.components).map(c=>baseKey(P,c)))];
+ const classrooms=Object.entries(P.options).filter(([k,v])=>v.rooms.length===1&&v.type!=='Laboratory').map(([k])=>k).sort();
+ const sub=(k,id,v)=>setMeta({[k]:{...(meta[k]||{}),[id]:v}});
+ return <details className="details panel noprint" open>
+  <summary>Timetable details (shown on the downloaded sheet)</summary>
+  <div className="fields">
+   <label>Department<input type="text" value={meta.dept??''} placeholder={DEF_DEPT} onChange={e=>setMeta({dept:e.target.value})}/></label>
+   <label>Academic year<input type="text" value={meta.year??''} placeholder={defYear()} onChange={e=>setMeta({year:e.target.value})}/></label>
+   <label>W.E.F (date)<input type="text" value={meta.wef??''} placeholder="20/7/2026" onChange={e=>setMeta({wef:e.target.value})}/></label>
+   <label>Semester type<select style={{width:'100%',marginTop:4}} value={meta.term||''} onChange={e=>setMeta({term:e.target.value})}><option value="">Automatic (from class)</option><option value="ODD">ODD</option><option value="EVEN">EVEN</option></select></label>
+  </div>
+  <h3>Classes</h3>
+  <div className="codes">{clsList.map(c=><div key={c}><label>Class {c}: class teacher<input type="text" value={(meta.teacher||{})[c]??(P.class_teachers||{})[c]??''} placeholder="Read from the Excel file" onChange={e=>sub('teacher',c,e.target.value)}/></label>
+   <label>Class room (from the room table)<select style={{width:'100%',marginTop:4}} value={(meta.room||{})[c]??''} onChange={e=>sub('room',c,e.target.value)}><option value="">Automatic</option>{[...new Set([...classrooms,(meta.room||{})[c]].filter(Boolean))].map(r=><option key={r} value={r}>{r}</option>)}</select></label></div>)}</div>
+  <h3>Subject codes</h3><p className="hint">Read from the "Subject code" column of your Excel file. Type here only to change one.</p>
+  <div className="codes">{bases.map(b=><label key={b}>{P.components[b].name}<input type="text" value={codes[b]??P.components[b].code??''} placeholder="e.g. BAI702" onChange={e=>sub('codes',b,e.target.value)}/></label>)}</div>
+ </details>;
+}
+
+function Timetable({P,result,meta,setMeta,notify,busy,again,repair,excel,keep}){
+ const [mode,setMode]=useState('Class'),[who,setWho]=useState(''),[fmt,setFmt]=useState('png'),[job,setJob]=useState(null),[err,setErr]=useState('');
+ const all=result.sessions.map(s=>({...s,a:P.assignments.find(a=>a.id===s.assign)}));
+ const keys=s=>mode==='Class'?[s.a.cls]:mode==='Faculty'?(s.sub?[]:s.a.faculty):P.options[s.option].rooms;
+ const list=[...new Set(all.flatMap(keys))].sort(),cur=list.includes(who)?who:list[0],mine=all.filter(s=>keys(s).includes(cur));
+ const name=k=>mode==='Faculty'?P.faculty[k].name:k;
+ const clsList=[...new Set(P.assignments.map(a=>a.cls))].sort();
+ const offRef=useRef(null),plural=mode==='Class'?'classes':mode.toLowerCase()+'s';
+ // download: draw the sheet(s) to canvas, then save as PNG or PDF
+ const start=()=>{setErr('');setJob({keys:fmt==='pdf-all'?list:[cur],fmt})};
+ useEffect(()=>{if(!job)return;let dead=false;(async()=>{
+  try{const root=offRef.current;await waitReady(root);await new Promise(r=>setTimeout(r,50));
+   const els=[...root.querySelectorAll('.sheet')],cvs=[];for(const el of els)cvs.push(await snap(el));
+   if(dead)return;
+   const base=job.keys.length>1?`timetable-all-${plural}`:`timetable-${fileSafe(name(job.keys[0]))}`;
+   if(job.fmt==='png'){const b=await new Promise(r=>cvs[0].toBlob(r,'image/png'));save(b,base+'.png')}
+   else makePdf(cvs).save(base+'.pdf');
+   notify('Download ready: '+base+(job.fmt==='png'?'.png':'.pdf'));
+  }catch(e){if(!dead)setErr('Could not create the download: '+(e.message||e))}
+  if(!dead)setJob(null)})();return()=>{dead=true}},[job]);
+ return <>
+  <div className="row noprint">{['Class','Faculty','Room'].map(m=><button key={m} className={mode===m?'on':''} onClick={()=>setMode(m)}>{m}</button>)}
+   <select aria-label={mode} value={cur} onChange={e=>setWho(e.target.value)}>{list.map(k=><option key={k} value={k}>{name(k)}</option>)}</select></div>
+  <p className="noprint">Placed at the end of the day: <b>{result.end_of_day?.join(', ')||(result.end_of_day?'no subject matched the rules':'unknown (old result, generate again)')}</b></p>
+  {(result.clashes||[]).length?<details className="msg noprint error"><summary>{result.clashes.length} clash{result.clashes.length===1?'':'es'} found ({mine.reduce((n,s)=>n+s.length,0)} periods a week here). Click to show</summary><ul>{result.clashes.map((x,n)=><li key={n}>{x}</li>)}</ul></details>:<div className="msg noprint good">No clashes found ({mine.reduce((n,s)=>n+s.length,0)} periods a week here)</div>}
+  {result.relaxed?.length>0&&<details className="msg warning noprint"><summary>Not everything you asked for fits, so the app relaxed ({result.relaxed.length}). Click to show</summary><ul>{result.relaxed.map((x,n)=><li key={n}>{x}</li>)}</ul></details>}
+  {result.notes_soft?.length>0&&<details className="msg warning noprint"><summary>Preference only, not a clash ({result.notes_soft.length}). Click to show</summary><p>In {result.notes_soft.length} place(s) a preference could not be kept (two lab batches side by side, or a subject twice in one day).</p></details>}
+  {result.fixes?.length>0&&<details className="msg warning noprint"><summary>Timetable is complete with no clashes. To use only real rooms and teachers, see what to add ({result.fixes.length}). Click to show</summary><ul>{result.fixes.map((x,n)=><li key={n}>{x.text}</li>)}</ul></details>}
+  {result.unplaced?.length>0&&<details className="msg error noprint"><summary>{result.unplaced.reduce((n,u)=>n+u.missing,0)} period(s) could not be placed without a clash. Click to show</summary><p>{result.partial_note}</p><ul>{result.unplaced.map((u,n)=><li key={n}>{u.cls}{u.batch?' '+u.batch:''}: {u.subject}, {u.missing} period{u.missing===1?'':'s'} ({u.faculty.join(', ')})</li>)}</ul></details>}
+  <Fit><Sheet P={P} all={all} mode={mode} cur={cur} meta={meta}/></Fit>
+  <Details P={P} meta={meta} setMeta={setMeta} clsList={clsList}/>
+  {err&&<div className="msg error noprint" role="alert">{err}</div>}
+  <div className="row noprint"><button className="primary" disabled={busy||!!job} onClick={again}>Try another version</button><button id="recheck" disabled={busy} onClick={repair}>Re-check and fix clashes</button><button disabled={busy} onClick={excel}>Export to Excel</button><button onClick={keep}>Save project</button>
+   <span className="dl-menu"><select aria-label="Download format" value={fmt} onChange={e=>setFmt(e.target.value)}><option value="png">PNG image (this timetable)</option><option value="pdf">PDF (this timetable)</option><option value="pdf-all">PDF (all {plural}, one per page)</option></select>
+   <button className="primary" disabled={!!job} onClick={start}>{job?'Preparing…':'⬇ Download'}</button></span></div>
+  {job&&<div className="off-screen" ref={offRef} aria-hidden="true">{job.keys.map(k=><Sheet key={k} P={P} all={all} mode={mode} cur={k} meta={meta}/>)}</div>}
+ </>
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<Boundary><App/></Boundary>);
+</script>
